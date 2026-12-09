@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHIMERE ARG30 · enero 2024 · MEGAN 3.2 acoplado frente a offline</title>
+<style>
+/*__CSS__*/
+.seg button:disabled{color:var(--ink3);cursor:not-allowed}
+.sw2{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+tr.clk{cursor:pointer} tr.clk:hover td{background:var(--shade)} tr.sel td{background:var(--shade);font-weight:600}
+.r3{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.aviso{margin-top:8px;font-size:12.5px;color:var(--ink2);border-left:3px solid var(--s8);padding:2px 0 2px 10px}
+</style>
+</head>
+<body>
+<div id="loading">Descomprimiendo datos…</div>
+<header>
+  <h1>CHIMERE ARG30 · enero 2024 — MEGAN 3.2 acoplado frente a MEGAN 3.2 offline</h1>
+  <div class="sub" id="subt"></div>
+  <div class="estado">Validación del acople en línea de MEGAN 3.2 en CHIMERE (fase 4) y primera comparación de la columna de HCHO con TROPOMI. Resultados preliminares de una tesis doctoral en curso.</div>
+  <div class="aviso">Las corridas todavía no tienen emisiones antrópicas: O₃, NO₂ y PM2,5 no son comparables con observaciones. Lo que se evalúa es la diferencia entre las dos formas de calcular las emisiones biogénicas.</div>
+</header>
+
+<div class="bar">
+  <div class="grp"><label>Variable</label><select id="sVar"></select></div>
+  <div class="grp"><label>Corrida</label><div class="seg" id="segRun">
+    <button data-v="on">Acoplado</button><button data-v="B">Camino B</button>
+    <button data-v="dif">Acoplado − B</button><button data-v="rel">(Acoplado − B) / B</button></div></div>
+  <div class="grp"><label>Vista</label><div class="seg" id="segModo">
+    <button data-v="mes">Mes</button><button data-v="dia">Día</button><button data-v="hora">Hora</button></div></div>
+  <div class="grp" id="gDia"><label>Día</label><input type="range" id="rDia" min="0" max="30" value="0">
+    <button class="btn" id="bPlay" title="Animar">▶</button><span id="lDia" style="min-width:86px"></span></div>
+  <div class="grp" id="gHora"><label>Hora local</label><input type="range" id="rHora" min="0" max="23" value="13" style="width:160px">
+    <span id="lHora" style="min-width:42px"></span></div>
+  <div class="grp" id="gStat"><label>Estadístico por celda</label><select id="sStat">
+    <option value="mean">media</option><option value="median">mediana</option><option value="p90">percentil 90</option>
+    <option value="max">máximo</option><option value="min">mínimo</option></select></div>
+  <div class="grp" id="gEsc"><label>Escala</label><div class="seg" id="segEsc"><button data-v="log">log</button><button data-v="lin">lineal</button></div></div>
+</div>
+
+<main>
+  <div class="card">
+    <h2 id="mapTitle">Mapa</h2>
+    <p class="note" id="mapNote">Pasá el mouse para ver los valores de las dos corridas; hacé clic en una celda para ver sus series.</p>
+    <div class="maprow">
+      <div>
+        <div id="mapwrap"><canvas id="map"></canvas></div>
+        <canvas id="cbar"></canvas>
+      </div>
+      <div>
+        <div class="tiles" id="tiles"></div>
+        <h2 style="font-size:13px" id="tSc">Acoplado frente a B, celda por celda (Argentina)</h2>
+        <p class="note" style="margin:0" id="nSc">Cada punto es una celda del mapa que estás viendo; la línea es 1:1.</p>
+        <div id="cSc"></div>
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="bCsvMap">Descargar mapa (CSV)</button>
+          <button class="btn" id="bClear">Quitar celda seleccionada</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card"><h2 id="tHor">Serie horaria — Argentina</h2><p class="note" id="nHor"></p><div id="cHor"></div></div>
+
+  <div class="row r2">
+    <div class="card"><h2>Ciclo diurno medio de enero — Argentina</h2><p class="note" id="nDiur"></p><div id="cDiur"></div></div>
+    <div class="card"><h2>Cociente acoplado / B por día — Argentina</h2><p class="note">Media diaria (o total diario, en emisiones) del acoplado dividida por la del camino B.</p><div id="cRat"></div></div>
+  </div>
+
+  <div class="row r2">
+    <div class="card"><h2 id="tCel">Celda seleccionada por día</h2><p class="note">Media diaria en la celda.</p><div id="cCel"></div></div>
+    <div class="card"><h2 id="tCelD">Ciclo diurno de la celda</h2><p class="note">Media de enero por hora local.</p><div id="cCelD"></div></div>
+  </div>
+
+  <div class="card">
+    <h2>Resumen de enero 2024 — Argentina</h2>
+    <p class="note">Media mensual de las celdas de Argentina (en emisiones, total del mes). r espacial: entre los mapas de media mensual; r temporal: entre las 744 horas de la serie de Argentina (en el bloque de TROPOMI, entre los 31 días). Clic en una fila para verla.</p>
+    <div class="tablewrap" id="tRes"></div>
+  </div>
+
+  <div class="card" id="datos">
+    <h2>Cómo se hicieron estas corridas</h2>
+    <ul class="met" id="met"></ul>
+    <h3>Descargas</h3>
+    <div class="dl">
+      <button id="dlHor"><b>Series horarias de Argentina (CSV)</b><span>Todas las variables, las dos corridas, 744 horas</span></button>
+      <button id="dlMapa"><b>Mapa que estás viendo (CSV)</b><span>lat, lon y valores B, acoplado y diferencia</span></button>
+    </div>
+  </div>
+</main>
+<footer id="foot">Anahí Bianco · tesis doctoral, Instituto Gulich (UNC–CONAE) · CHIMERE v2023r3 + MEGAN v3.2 · cálculos en el CCAD-UNC (Serafín)</footer>
+<div id="tip"></div>
+
+<!--__DATOS__-->
+<script>
+const META = /*__META__*/null;
+const $=id=>document.getElementById(id);
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const R=META.R, C=META.C, RC=R*C, ND=META.ND, NH=META.NH, OFF=META.OFF;
+const RN={on:"Acoplado",B:"Camino B"};
+const S={v:"ISOP", run:"on", modo:"mes", dia:0, hora:13, stat:"mean", esc:"log", cell:null, map:null, mB:null, mO:null};
+const D={}; let LAT,LON,MASK,NM, RES=null;
+const colOn=()=>css("--s1"), colB=()=>css("--s2");
+
+/* ---------- utilidades ---------- */
+function fmt(v){ if(v==null||!isFinite(v)) return "–"; if(v===0) return "0";
+  const a=Math.abs(v); if(a<1e-3||a>=1e6){ const [mm,ee]=v.toExponential(2).split("e"); const sup={"-":"⁻","0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹"};
+    return mm.replace(".",",")+"×10"+ee.replace("+","").split("").map(c=>sup[c]).join(""); }
+  return Number(v.toPrecision(3)).toLocaleString("es-AR"); }
+const pct=v=>isFinite(v)?(v>0?"+":"")+Number(v.toPrecision(2)).toLocaleString("es-AR")+" %":"–";
+function quantile(s,q){ if(!s.length) return NaN; const p=(s.length-1)*q, i=Math.floor(p), f=p-i; return i+1<s.length? s[i]*(1-f)+s[i+1]*f : s[i]; }
+function mean(a){let s=0,n=0;for(const v of a) if(isFinite(v)){s+=v;n++;} return n?s/n:NaN;}
+function pearson(x,y,msk){ let n=0,mx=0,my=0; for(let i=0;i<x.length;i++) if((!msk||msk[i])&&isFinite(x[i])&&isFinite(y[i])){mx+=x[i];my+=y[i];n++;}
+  if(n<3) return NaN; mx/=n;my/=n; let a=0,b=0,c=0; for(let i=0;i<x.length;i++) if((!msk||msk[i])&&isFinite(x[i])&&isFinite(y[i])){a+=(x[i]-mx)*(y[i]-my);b+=(x[i]-mx)**2;c+=(y[i]-my)**2;} return a/Math.sqrt(b*c); }
+const vInfo=()=>META.vars.find(e=>e.id===S.v);
+const unico=()=>vInfo().runs.length===1;
+const esDiario=()=>!!vInfo().diario, esSat=()=>vInfo().grupo==="sat";
+const colS=()=>css("--ink2");
+const lblDia=j=>`${String(j+1).padStart(2,"0")}/01/2024`;
+const locLbl=k=>{ const t=k+OFF+0.5; const j=Math.floor(t/24), h=Math.floor(((t%24)+24)%24); const d=new Date(Date.UTC(2024,0,1+j)); return `${String(d.getUTCDate()).padStart(2,"0")}/${String(d.getUTCMonth()+1).padStart(2,"0")} ${String(h).padStart(2,"0")}:30 local`; };
+
+async function blob(id,Type){
+  const s=$("b_"+id).textContent.trim(); const bin=atob(s); const u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  const st=new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Type(await new Response(st).arrayBuffer());
+}
+function lut(e){ const t=new Float32Array(65536); t[65535]=NaN;
+  if(e.q==="log"){ t[0]=0; for(let c=1;c<65535;c++) t[c]=Math.pow(10, e.lmin+(c-1)/65533*(e.lmax-e.lmin)); }
+  else { t[0]=NaN; for(let c=1;c<65535;c++) t[c]=e.lmin+(c-1)/65533*(e.lmax-e.lmin); }
+  return t; }
+async function cargar(){
+  LAT=await blob("lat",Float32Array); LON=await blob("lon",Float32Array);
+  MASK=await blob("mask",Uint8Array); NM=MASK.reduce((a,v)=>a+v,0);
+  for(const e of META.vars){ const L=lut(e); D[e.id]={};
+    for(const r of e.runs){
+      const qd=await blob(`${e.id}_${r}_dia`,Uint16Array), qh=await blob(`${e.id}_${r}_diur`,Uint16Array);
+      const dia=new Float32Array(qd.length); for(let i=0;i<qd.length;i++) dia[i]=L[qd[i]];
+      const diur=new Float32Array(qh.length); for(let i=0;i<qh.length;i++) diur[i]=L[qh[i]];
+      const hor=await blob(`${e.id}_${r}_hor`,Float32Array);
+      D[e.id][r]={dia,diur,hor};
+    }
+    if(e.runs.length===1) D[e.id].on=D[e.id].B;
+  }
+}
+
+/* ---------- mapas ---------- */
+function mapaRun(id,run){
+  const d=D[id][run], out=new Float32Array(RC);
+  if(S.modo==="dia"){ out.set(d.dia.subarray(S.dia*RC,(S.dia+1)*RC)); return out; }
+  if(S.modo==="hora"){ out.set(d.diur.subarray(S.hora*RC,(S.hora+1)*RC)); return out; }
+  const buf=new Float64Array(ND);
+  for(let i=0;i<RC;i++){ let k=0; for(let j=0;j<ND;j++){const v=d.dia[j*RC+i]; if(isFinite(v)) buf[k++]=v;}
+    if(!k){out[i]=NaN;continue;} const a=buf.subarray(0,k);
+    if(S.stat==="mean"){let s=0;for(const v of a)s+=v;out[i]=s/k;continue;}
+    if(S.stat==="max"){let x=-Infinity;for(const v of a) if(v>x)x=v;out[i]=x;continue;}
+    if(S.stat==="min"){let x=Infinity;for(const v of a) if(v<x)x=v;out[i]=x;continue;}
+    const s=Float64Array.from(a).sort(); out[i]=quantile(s,S.stat==="median"?.5:.9); }
+  return out;
+}
+const runEf=()=>unico()? "B" : S.run;
+function calcMapa(){
+  S.mB=mapaRun(S.v,"B"); S.mO=unico()? S.mB : mapaRun(S.v,"on");
+  const r=runEf(); if(r==="B") return S.mB; if(r==="on") return S.mO;
+  const out=new Float32Array(RC);
+  if(r==="dif"){ for(let i=0;i<RC;i++) out[i]=S.mO[i]-S.mB[i]; return out; }
+  const pos=[]; for(let i=0;i<RC;i++) if(MASK[i]&&isFinite(S.mB[i])&&S.mB[i]>0) pos.push(S.mB[i]); pos.sort((a,b)=>a-b);
+  const thr=quantile(pos,.99)*1e-3;
+  for(let i=0;i<RC;i++){ const b=S.mB[i]; out[i]= (isFinite(b)&&b>thr)? 100*(S.mO[i]-b)/b : NaN; } return out;
+}
+const diverg=()=>["dif","rel"].includes(runEf())||!!vInfo().div;
+const escEf=()=> diverg()||vInfo().q==="lin" ? "lin" : S.esc;
+function unidadMapa(){ return runEf()==="rel"? "%" : vInfo().unidad; }
+
+const RAMP_L=["#f4f8fd","#cde2fb","#86b6ef","#3987e5","#256abf","#184f95","#0d366b"];
+const RAMP_D=["#1f2a38","#184f95","#256abf","#3987e5","#6da7ec","#9ec5f4","#e3eefc"];
+const DIV_L=["#184f95","#3987e5","#9ec5f4","#f4f3ef","#f5b593","#eb6834","#a43f15"];
+const DIV_D=["#9ec5f4","#3987e5","#1f3a5e","#2a2a27","#6b3218","#d95926","#f5b593"];
+const dark=()=>matchMedia("(prefers-color-scheme: dark)").matches;
+function hex2rgb(h){return [1,3,5].map(i=>parseInt(h.slice(i,i+2),16));}
+function mkRamp(st){ st=st.map(hex2rgb); const o=[]; for(let i=0;i<256;i++){const t=i/255*(st.length-1),k=Math.min(Math.floor(t),st.length-2),f=t-k;
+    o.push(st[k].map((c,j)=>Math.round(c+(st[k+1][j]-c)*f)));} return o; }
+let RAMP=[], RDIV=[];
+function buildRamp(){ RAMP=mkRamp(dark()?RAMP_D:RAMP_L); RDIV=mkRamp(dark()?DIV_D:DIV_L); }
+function rango(m){
+  if(diverg()){ const a=[]; for(let i=0;i<m.length;i++) if(MASK[i]&&isFinite(m[i])) a.push(Math.abs(m[i])); a.sort((x,y)=>x-y);
+    let v=quantile(a,.99); if(!(v>0)) v=1; return [-v,v]; }
+  const fin=[], pos=[]; for(let i=0;i<m.length;i++){const v=m[i]; if(MASK[i]&&isFinite(v)){fin.push(v); if(v>0) pos.push(v);}}
+  fin.sort((a,b)=>a-b); pos.sort((a,b)=>a-b);
+  if(escEf()==="log"){ if(!pos.length) return [1e-3,1]; const vmax=quantile(pos,.995); return [Math.max(quantile(pos,.02),vmax*1e-4),vmax]; }
+  const lo=vInfo().q==="lin"? quantile(fin,.005) : 0; return [lo, quantile(fin,.995)];
+}
+function norm(v,[a,b]){ if(escEf()==="log"){ if(v<=0) return -1; return (Math.log10(v)-Math.log10(a))/(Math.log10(b)-Math.log10(a)); } return (v-a)/(b-a); }
+function SC(){ return Math.max(2,Math.min(5,Math.floor(Math.min((innerWidth*0.42)/C,(innerHeight-170)/R)))); }
+function dibujarMapa(){
+  const m=S.map, rg=rango(m), cv=$("map"), s=SC(), RP=diverg()?RDIV:RAMP;
+  cv.width=C*s; cv.height=R*s; const ctx=cv.getContext("2d");
+  const im=ctx.createImageData(C,R), zero=hex2rgb(css("--zero")), nan=hex2rgb(css("--nan")), SURF=hex2rgb(css("--surface"));
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++){
+    const v=m[r*C+c], p=((R-1-r)*C+c)*4; let col;
+    if(!isFinite(v)) col=nan; else if(v<=0&&escEf()==="log") col=zero; else { let t=norm(v,rg); t=Math.max(0,Math.min(1,t)); col=RP[Math.round(t*255)]; }
+    if(!MASK[r*C+c]) col=col.map((x,k)=>Math.round(x*0.35+SURF[k]*0.65));
+    im.data[p]=col[0];im.data[p+1]=col[1];im.data[p+2]=col[2];im.data[p+3]=255; }
+  const off=document.createElement("canvas"); off.width=C; off.height=R; off.getContext("2d").putImageData(im,0,0);
+  ctx.imageSmoothingEnabled=false; ctx.drawImage(off,0,0,C*s,R*s);
+  ctx.strokeStyle=dark()?"rgba(240,239,236,.7)":"rgba(30,30,28,.75)"; ctx.lineWidth=0.8;
+  for(const L of META.lineas){ ctx.beginPath(); for(let i=0;i<L.length;i+=2){const x=L[i]*s,y=(R-L[i+1])*s; i?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke(); }
+  if(S.cell){ const [r,c]=S.cell; ctx.strokeStyle=css("--s8"); ctx.lineWidth=2; ctx.strokeRect(c*s-2,(R-1-r)*s-2,s+4,s+4); }
+  dibujarCbar(rg, Math.max(C*s,300), RP);
+}
+function dibujarCbar(rg,w,RP){
+  const cv=$("cbar"), dpr=devicePixelRatio||1, h=46;
+  cv.width=w*dpr; cv.height=h*dpr; cv.style.width=w+"px"; cv.style.height=h+"px";
+  const ctx=cv.getContext("2d"); ctx.scale(dpr,dpr); ctx.clearRect(0,0,w,h);
+  for(let x=0;x<w-20;x++){const c=RP[Math.round(x/(w-21)*255)]; ctx.fillStyle=`rgb(${c})`; ctx.fillRect(x,0,1,12);}
+  ctx.fillStyle=css("--ink2"); ctx.font="11px system-ui"; ctx.textAlign="center";
+  let ticks=[]; if(escEf()==="log"){ for(let e=Math.ceil(Math.log10(rg[0]));e<=Math.floor(Math.log10(rg[1]));e++) ticks.push(10**e); if(ticks.length<2) ticks=[rg[0],rg[1]]; }
+  else ticks=diverg()? [rg[0],rg[0]/2,0,rg[1]/2,rg[1]] : niceTicks(rg[0],rg[1],4).filter(t=>t>=rg[0]&&t<=rg[1]);
+  for(const t of ticks){ const x=Math.max(0,Math.min(1,norm(t,rg)))*(w-21); ctx.fillRect(x,12,1,4); ctx.fillText(fmt(t),Math.min(Math.max(x,14),w-34),28); }
+  ctx.textAlign="left"; ctx.fillText(unidadMapa()+(diverg()? " · azul: acoplado menor · naranja: acoplado mayor" : " · ▸ valores mayores saturan"), 0, 43);
+}
+
+/* ---------- tooltip ---------- */
+const tip=$("tip");
+function showTip(html,x,y){ tip.innerHTML=html; tip.style.display="block";
+  const r=tip.getBoundingClientRect(); let L=x+14, T=y+14; if(L+r.width>innerWidth-6) L=x-r.width-14; if(T+r.height>innerHeight-6) T=y-r.height-14;
+  tip.style.left=L+"px"; tip.style.top=T+"px"; }
+const hideTip=()=>tip.style.display="none";
+function cellAt(ev){ const cv=$("map"), b=cv.getBoundingClientRect(), s=b.width/C;
+  const c=Math.floor((ev.clientX-b.left)/s), rr=Math.floor((ev.clientY-b.top)/s); const r=R-1-rr;
+  return (c>=0&&c<C&&r>=0&&r<R)?[r,c]:null; }
+
+/* ---------- gráficos SVG ---------- */
+const NS="http://www.w3.org/2000/svg";
+function el(tag,attrs,parent){const e=document.createElementNS(NS,tag);for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e;}
+function niceTicks(lo,hi,n=5){ if(hi<=lo) hi=lo+1; const step0=(hi-lo)/n, p=10**Math.floor(Math.log10(step0)), f=step0/p;
+  const step=(f<1.5?1:f<3?2:f<7?5:10)*p; const t=[]; for(let v=Math.ceil(lo/step)*step; v<=hi+step*1e-9; v+=step) t.push(+v.toPrecision(12)); return t; }
+function legend(cont,items){ const d=document.createElement("div"); d.className="legend";
+  d.innerHTML=items.map(i=>`<span><i style="background:${i.color}"></i>${i.name}</span>`).join(""); cont.appendChild(d); }
+function lineChart(cont,o){
+  cont.innerHTML=""; const W=Math.max(cont.clientWidth,320), H=o.h||220, m={l:56,r:12,t:10,b:28};
+  if(o.series.length>1 && !o.noLegend) legend(cont,o.series);
+  const svg=el("svg",{width:W,height:H,viewBox:`0 0 ${W} ${H}`},cont);
+  const n=o.series[0].y.length, xs=o.x||[...Array(n).keys()];
+  const x0=o.xmin??xs[0], x1=o.xmax??xs[xs.length-1];
+  let ymax=-Infinity, ymin=Infinity; for(const s of o.series) for(const v of s.y) if(isFinite(v)){ymax=Math.max(ymax,v);ymin=Math.min(ymin,v);}
+  if(!isFinite(ymax)){ymax=1;ymin=0;} if(o.ymin!=null) ymin=Math.min(o.ymin,ymin); if(o.ref!=null){ymin=Math.min(ymin,o.ref);ymax=Math.max(ymax,o.ref);}
+  if(ymax===ymin){ymax+=Math.abs(ymax)*.05||1; ymin-=Math.abs(ymin)*.05||1;}
+  const yt=niceTicks(ymin,ymax); const y0=Math.min(yt[0],ymin), y1=Math.max(yt[yt.length-1],ymax);
+  const X=v=>m.l+(v-x0)/(x1-x0||1)*(W-m.l-m.r), Y=v=>H-m.b-(v-y0)/(y1-y0||1)*(H-m.t-m.b);
+  if(o.shade) for(const [a,b] of o.shade) el("rect",{x:X(a),y:m.t,width:Math.max(1,X(b)-X(a)),height:H-m.t-m.b,fill:css("--shade")},svg);
+  for(const t of yt){ el("line",{x1:m.l,x2:W-m.r,y1:Y(t),y2:Y(t),class:"gr"},svg); const tx=el("text",{x:m.l-6,y:Y(t)+4,"text-anchor":"end"},svg); tx.textContent=fmt(t); }
+  if(o.ref!=null) el("line",{x1:m.l,x2:W-m.r,y1:Y(o.ref),y2:Y(o.ref),stroke:css("--ink3"),"stroke-width":1,"stroke-dasharray":"4 3"},svg);
+  el("line",{x1:m.l,x2:W-m.r,y1:H-m.b,y2:H-m.b,class:"ax"},svg);
+  for(const t of (o.xticks||[])){ const tx=el("text",{x:X(t.v),y:H-m.b+16,"text-anchor":"middle"},svg); tx.textContent=t.label; el("line",{x1:X(t.v),x2:X(t.v),y1:H-m.b,y2:H-m.b+4,class:"ax"},svg); }
+  if(o.ylabel){ const tx=el("text",{x:12,y:m.t+(H-m.t-m.b)/2,transform:`rotate(-90 12 ${m.t+(H-m.t-m.b)/2})`,"text-anchor":"middle"},svg); tx.textContent=o.ylabel; }
+  for(const s of o.series){ let d="",pen=false; for(let i=0;i<n;i++){const v=s.y[i]; if(!isFinite(v)){pen=false;continue;} d+=(pen?"L":"M")+X(xs[i]).toFixed(1)+","+Y(v).toFixed(1); pen=true;}
+    el("path",{d,fill:"none",stroke:s.color,"stroke-width":s.w||2,"stroke-linejoin":"round","stroke-linecap":"round","stroke-dasharray":s.dash||""},svg); }
+  if(o.marker!=null) el("line",{x1:X(o.marker),x2:X(o.marker),y1:m.t,y2:H-m.b,stroke:css("--s8"),"stroke-width":1.5,"stroke-dasharray":"3 3"},svg);
+  const cross=el("line",{y1:m.t,y2:H-m.b,stroke:css("--ink3"),"stroke-width":1,visibility:"hidden"},svg);
+  const dots=o.series.map(s=>el("circle",{r:4,fill:s.color,stroke:css("--panel"),"stroke-width":2,visibility:"hidden"},svg));
+  const hit=el("rect",{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:"transparent",style:o.onClick?"cursor:pointer":""},svg);
+  const idxAt=ev=>{const b=svg.getBoundingClientRect(); const xv=x0+(ev.clientX-b.left-m.l)/(W-m.l-m.r)*(x1-x0);
+    let best=0,bd=Infinity; for(let i=0;i<n;i++){const dd=Math.abs(xs[i]-xv); if(dd<bd){bd=dd;best=i;}} return best;};
+  hit.addEventListener("mousemove",ev=>{ const i=idxAt(ev); cross.setAttribute("x1",X(xs[i])); cross.setAttribute("x2",X(xs[i])); cross.setAttribute("visibility","visible");
+    o.series.forEach((s,k)=>{const v=s.y[i]; if(isFinite(v)){dots[k].setAttribute("cx",X(xs[i]));dots[k].setAttribute("cy",Y(v));dots[k].setAttribute("visibility","visible");} else dots[k].setAttribute("visibility","hidden");});
+    let extra=""; if(o.series.length===2&&o.ratioTip){const a=o.series[0].y[i], b=o.series[1].y[i]; if(isFinite(a)&&isFinite(b)&&b!==0) extra=`<br><span style="color:var(--ink2)">acoplado / B: <b>${fmt(a/b)}</b></span>`;}
+    showTip(`<b>${o.xfmt?o.xfmt(xs[i]):xs[i]}</b><br>`+o.series.map(s=>`<span class="sw" style="background:${s.color}"></span>${s.name}: <b>${fmt(s.y[i])}</b> ${o.unit||""}`).join("<br>")+extra,ev.clientX,ev.clientY); });
+  hit.addEventListener("mouseleave",()=>{cross.setAttribute("visibility","hidden");dots.forEach(d=>d.setAttribute("visibility","hidden"));hideTip();});
+  if(o.onClick) hit.addEventListener("click",ev=>o.onClick(xs[idxAt(ev)]));
+}
+function scatter(cont,o){
+  cont.innerHTML=""; const W=Math.max(Math.min(cont.clientWidth,460),300), H=W*0.78, m={l:56,r:12,t:10,b:36};
+  const svg=el("svg",{width:W,height:H},cont); const xs=o.x, ys=o.y; const ix=[];
+  for(let i=0;i<xs.length;i++) if(o.msk[i]&&isFinite(xs[i])&&isFinite(ys[i])) ix.push(i);
+  if(!ix.length){ cont.innerHTML='<div class="empty">Sin datos.</div>'; return; }
+  let lo=Infinity,hi=-Infinity; for(const i of ix){lo=Math.min(lo,xs[i],ys[i]);hi=Math.max(hi,xs[i],ys[i]);}
+  const lg=o.log&&lo>0; if(o.log&&!lg){ lo=Math.max(lo,1e-12); }
+  const tr=v=>lg?Math.log10(Math.max(v,lo)):v; const a=tr(lo), b=tr(hi)+(tr(hi)-tr(lo))*0.02||1;
+  const X=v=>m.l+(tr(v)-a)/(b-a)*(W-m.l-m.r), Y=v=>H-m.b-(tr(v)-a)/(b-a)*(H-m.t-m.b);
+  const tk=lg? (()=>{const t=[];for(let e=Math.ceil(a);e<=Math.floor(b);e++) t.push(10**e); return t.length>=2?t:[lo,hi];})() : niceTicks(lo,hi,4).filter(t=>t>=lo&&t<=hi);
+  for(const t of tk){ el("line",{x1:m.l,x2:W-m.r,y1:Y(t),y2:Y(t),class:"gr"},svg); el("line",{x1:X(t),x2:X(t),y1:m.t,y2:H-m.b,class:"gr"},svg);
+    let tx=el("text",{x:m.l-6,y:Y(t)+4,"text-anchor":"end"},svg); tx.textContent=fmt(t); tx=el("text",{x:X(t),y:H-m.b+15,"text-anchor":"middle"},svg); tx.textContent=fmt(t); }
+  el("line",{x1:X(lo),y1:Y(lo),x2:X(hi),y2:Y(hi),stroke:css("--ink3"),"stroke-width":1.2,"stroke-dasharray":"4 3"},svg);
+  const g=el("g",{},svg); const col=colOn();
+  for(const i of ix) el("circle",{cx:X(xs[i]).toFixed(1),cy:Y(ys[i]).toFixed(1),r:2.2,fill:col,"fill-opacity":.45},g);
+  let tx=el("text",{x:(W+m.l)/2,y:H-3,"text-anchor":"middle"},svg); tx.textContent=`${o.xlab||"Camino B"} [${o.unit}]`;
+  tx=el("text",{x:12,y:(H-m.b)/2,transform:`rotate(-90 12 ${(H-m.b)/2})`,"text-anchor":"middle"},svg); tx.textContent=`${o.ylab||"Acoplado"} [${o.unit}]`;
+  const hit=el("rect",{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:"transparent"},svg);
+  hit.addEventListener("mousemove",ev=>{ const bb=svg.getBoundingClientRect(), px=ev.clientX-bb.left, py=ev.clientY-bb.top; let best=-1,bd=64;
+    for(const i of ix){const dx=X(xs[i])-px, dy=Y(ys[i])-py, d=dx*dx+dy*dy; if(d<bd){bd=d;best=i;}}
+    if(best<0){hideTip();return;} showTip(`${LAT[best].toFixed(2)}°, ${LON[best].toFixed(2)}°<br>${o.xlab||"B"}: <b>${fmt(xs[best])}</b> · ${o.ylab||"acoplado"}: <b>${fmt(ys[best])}</b> ${o.unit}`,ev.clientX,ev.clientY); });
+  hit.addEventListener("mouseleave",hideTip);
+  hit.addEventListener("click",ev=>{ const bb=svg.getBoundingClientRect(), px=ev.clientX-bb.left, py=ev.clientY-bb.top; let best=-1,bd=64;
+    for(const i of ix){const dx=X(xs[i])-px, dy=Y(ys[i])-py, d=dx*dx+dy*dy; if(d<bd){bd=d;best=i;}} if(best>=0){S.cell=[Math.floor(best/C),best%C]; render();} });
+}
+
+/* ---------- vistas ---------- */
+const DTICKS=[0,4,9,14,19,24,29].map(j=>({v:j,label:String(j+1)}));
+function serieDia(run,id){ id=id||S.v; const h=D[id][run].hor, e=META.vars.find(x=>x.id===id), o=new Float64Array(ND); if(e.diario) return Float64Array.from(h);
+  for(let j=0;j<ND;j++){ let s=0; for(let k=0;k<24;k++) s+=h[j*24+k]; o[j]= e.agg==="total"? s : s/24; } return o; }
+function vistaTiles(){
+  const e=vInfo(), u=e.unidad, mB=S.mB, mO=S.mO;
+  const aB=[], aO=[]; for(let i=0;i<RC;i++) if(MASK[i]){aB.push(mB[i]); aO.push(mO[i]);}
+  const muB=mean(aB), muO=mean(aO), r=pearson(mB,mO,MASK);
+  const T=(k,v,un)=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${un?`<div class="u">${un}</div>`:""}</div>`, T_=T;
+  let h="";
+  if(esSat()){ const T=mapaRun("S5P","B"); const rr= S.v==="S5P"? S.run : runEf(); const run= rr==="B"?"B":"on";
+    const Mk= S.v==="S5P"||S.v==="SESGO"? mapaRun("HCHOk",run) : (run==="B"?mB:mO);
+    const aT=[],aM=[]; for(let i=0;i<RC;i++) if(MASK[i]&&isFinite(T[i])&&isFinite(Mk[i])){aT.push(T[i]);aM.push(Mk[i]);}
+    const mT=mean(aT), mM=mean(aM), rT=pearson(Mk,T,MASK), lab=(S.v==="HCHOr"?"CHIMERE sin kernel":"CHIMERE con kernel")+(run==="B"?" (B)":" (acoplado)");
+    h=T_(`<span class="sw2" style="background:${colS()}"></span>TROPOMI, media de Argentina`,fmt(mT),"10¹⁵ molec cm⁻²")+
+      T_(`<span class="sw2" style="background:${run==="B"?colB():colOn()}"></span>${lab}`,fmt(mM),"10¹⁵ molec cm⁻²")+
+      T_("Sesgo medio (modelo − TROPOMI)",fmt(mM-mT),`10¹⁵ molec cm⁻² · ${pct(100*(mM-mT)/mT)}`)+
+      T_("r espacial con TROPOMI",isFinite(rT)?rT.toFixed(3):"–",`${aT.length} celdas de Argentina con dato`);
+    $("tiles").innerHTML=h;
+    $("tSc").textContent=`${lab} frente a TROPOMI, celda por celda (Argentina)`;
+    scatter($("cSc"),{x:T,y:Mk,msk:MASK,unit:"10¹⁵ molec cm⁻²",log:false,xlab:"TROPOMI",ylab:lab});
+    $("nSc").textContent="Cada punto es una celda de Argentina con dato de TROPOMI en el período que estás viendo; la línea punteada es 1:1. Clic en un punto para ver esa celda.";
+    return; }
+  if(unico()) h=T("Media de Argentina",fmt(muB),u)+T("Meteorología","idéntica","en las dos corridas (las dos leen el mismo WRF)");
+  else {
+    h=T(`<span class="sw2" style="background:${colOn()}"></span>Acoplado, media de Argentina`,fmt(muO),u)+
+      T(`<span class="sw2" style="background:${colB()}"></span>Camino B, media de Argentina`,fmt(muB),u)+
+      T("Diferencia (acoplado − B)",`${fmt(muO-muB)}`,`${u} · ${pct(100*(muO-muB)/muB)}`)+
+      T("r espacial",isFinite(r)?r.toFixed(3):"–",`entre los dos mapas, ${NM} celdas`);
+    if(e.agg==="total" && S.modo!=="hora" && S.stat==="mean"){ const hrs=S.modo==="dia"?24:24*ND;
+      const tot=a=>a.reduce((s,v)=>s+(isFinite(v)?v:0),0)*9e8*hrs/1e9; const tO=tot(aO), tB=tot(aB); const un=tO>2e3?["Gg",1e3]:["t",1];
+      h+=T(`Total de Argentina ${S.modo==="dia"?"en el día":"en enero"}`,`${fmt(tO/un[1])} / ${fmt(tB/un[1])}`,`${un[0]} · acoplado / B`); }
+  }
+  $("tiles").innerHTML=h;
+  if(unico()){ $("cSc").innerHTML='<div class="empty">La meteorología es la misma en las dos corridas.</div>'; $("nSc").textContent=""; return; }
+  $("tSc").textContent="Acoplado frente a B, celda por celda (Argentina)";
+  scatter($("cSc"),{x:mB,y:mO,msk:MASK,unit:u,log:e.q==="log"});
+  $("nSc").textContent="Cada punto es una celda de Argentina en el mapa que estás viendo; la línea punteada es 1:1. Clic en un punto para ver esa celda.";
+}
+function vistaSeriesDiario(){
+  const e=vInfo(), un=e.unidad, xs=[...Array(ND).keys()];
+  const sat=serieDia("B","S5P");
+  let ser;
+  if(S.v==="S5P") ser=[{name:"TROPOMI",y:sat,color:colS()},{name:"CHIMERE con kernel (acoplado)",y:serieDia("on","HCHOk"),color:colOn()},{name:"CHIMERE con kernel (B)",y:serieDia("B","HCHOk"),color:colB(),dash:"4 3"}];
+  else if(S.v==="SESGO") ser=[{name:"Acoplado − TROPOMI",y:serieDia("on"),color:colOn()},{name:"B − TROPOMI",y:serieDia("B"),color:colB()}];
+  else ser=[{name:"TROPOMI",y:sat,color:colS()},{name:e.nombre+" (acoplado)",y:serieDia("on"),color:colOn()},{name:e.nombre+" (B)",y:serieDia("B"),color:colB(),dash:"4 3"}];
+  $("tHor").textContent=`Serie diaria de enero — ${e.nombre}, media de Argentina`;
+  $("nHor").textContent="Media de las celdas de Argentina con dato de TROPOMI cada día (el modelo se muestrea en las mismas celdas, días y horas). Clic para ir a ese día.";
+  lineChart($("cHor"),{x:xs,series:ser,h:230,ylabel:un,unit:un,ref:S.v==="SESGO"?0:null,xticks:DTICKS,xfmt:lblDia,marker:S.modo==="dia"?S.dia:null,
+    onClick:j=>{S.modo="dia";S.dia=j;sync();render();}});
+  $("cDiur").innerHTML='<div class="empty">TROPOMI mide una vez por día (cerca de las 13:30 hora solar local): no hay ciclo diurno.</div>'; $("nDiur").textContent="";
+  if(S.v==="SESGO") $("cRat").innerHTML='<div class="empty">Elegí TROPOMI o CHIMERE con kernel para ver el cociente.</div>';
+  else { const num=S.v==="S5P"?"HCHOk":S.v; const qO=Array.from(serieDia("on",num),(v,j)=>v/sat[j]), qB=Array.from(serieDia("B",num),(v,j)=>v/sat[j]);
+    lineChart($("cRat"),{x:xs,series:[{name:"acoplado / TROPOMI",y:qO,color:colOn()},{name:"B / TROPOMI",y:qB,color:colB(),dash:"4 3"}],ref:1,xticks:DTICKS,ylabel:"cociente",
+      xfmt:lblDia,marker:S.modo==="dia"?S.dia:null,onClick:j=>{S.modo="dia";S.dia=j;sync();render();}}); }
+  if(S.cell){ const [r,c]=S.cell, i=r*C+c, pos=`${LAT[i].toFixed(2)}°, ${LON[i].toFixed(2)}°`;
+    const yd=(id,run)=>{const o=new Array(ND); for(let j=0;j<ND;j++) o[j]=D[id][run].dia[j*RC+i]; return o;};
+    $("tCel").textContent=`Celda seleccionada por día — ${pos}`; $("tCelD").textContent="Ciclo diurno de la celda";
+    const sc= S.v==="SESGO"? [{name:"Acoplado − TROPOMI",y:yd("SESGO","on"),color:colOn()},{name:"B − TROPOMI",y:yd("SESGO","B"),color:colB()}]
+      : [{name:"TROPOMI",y:yd("S5P","B"),color:colS()},{name:"CHIMERE con kernel (acoplado)",y:yd("HCHOk","on"),color:colOn()},{name:"CHIMERE con kernel (B)",y:yd("HCHOk","B"),color:colB(),dash:"4 3"}];
+    lineChart($("cCel"),{x:xs,series:sc,xticks:DTICKS,ylabel:un,unit:un,xfmt:lblDia,ref:S.v==="SESGO"?0:null,marker:S.modo==="dia"?S.dia:null,onClick:j=>{S.modo="dia";S.dia=j;sync();render();}});
+    $("cCelD").innerHTML='<div class="empty">Sin ciclo diurno para TROPOMI.</div>';
+  } else { $("tCel").textContent="Celda seleccionada por día"; $("tCelD").textContent="Ciclo diurno de la celda";
+    $("cCel").innerHTML=$("cCelD").innerHTML='<div class="empty">Hacé clic en una celda del mapa.</div>'; }
+}
+function vistaSeries(){
+  if(esDiario()) return vistaSeriesDiario();
+  const e=vInfo(), un=e.agg==="total"? e.unidad_serie : e.unidad;
+  const xs=[...Array(NH).keys()];
+  const ser = unico()? [{name:e.nombre,y:D[S.v].B.hor,color:colB(),w:1.2}]
+                     : [{name:"Acoplado",y:D[S.v].on.hor,color:colOn(),w:1.2},{name:"Camino B",y:D[S.v].B.hor,color:colB(),w:1.2}];
+  $("tHor").textContent=`Serie horaria de enero — ${e.nombre}, ${e.agg==="total"?"total":"media"} de Argentina`;
+  $("nHor").textContent=`${e.agg==="total"?"Total":"Media"} de las ${NM} celdas de Argentina en cada hora. Clic para ir a ese día.`;
+  lineChart($("cHor"),{x:xs,series:ser,h:230,ylabel:un,unit:un,ratioTip:!unico(),
+    xticks:DTICKS.map(t=>({v:t.v*24-OFF,label:t.label+"/1"})), xfmt:locLbl,
+    shade: S.modo==="dia"? [[S.dia*24,S.dia*24+24]] : null,
+    onClick:k=>{S.modo="dia";S.dia=Math.min(ND-1,Math.floor(k/24));sync();render();}});
+  // ciclo diurno de Argentina (hora local)
+  const hl=[...Array(24).keys()], dO=[], dB=[];
+  for(const h of hl){ const hu=((h-OFF)%24+24)%24; let a=0,b=0; for(let j=0;j<ND;j++){a+=D[S.v].on.hor[j*24+hu]; b+=D[S.v].B.hor[j*24+hu];} dO.push(a/ND); dB.push(b/ND); }
+  lineChart($("cDiur"),{x:hl,series: unico()? [{name:e.nombre,y:dB,color:colB()}] : [{name:"Acoplado",y:dO,color:colOn()},{name:"Camino B",y:dB,color:colB()}],
+    xticks:[0,3,6,9,12,15,18,21].map(v=>({v,label:v+"h"})),ylabel:un,unit:un,xfmt:v=>`${v}:00–${v+1}:00 local`,ratioTip:!unico(),
+    marker:S.modo==="hora"?S.hora:null});
+  $("nDiur").textContent = e.grupo==="emis"
+    ? "Hora local (UTC−3). El acoplado evalúa MEGAN a mitad de cada paso de 20 min y el offline al final de la hora: por eso a la mañana el acoplado queda por debajo y al atardecer por encima."
+    : "Media de enero de las celdas de Argentina en cada hora local (UTC−3).";
+  // cociente diario
+  if(unico()){ $("cRat").innerHTML='<div class="empty">Meteorología idéntica en las dos corridas.</div>'; }
+  else { const a=serieDia("on"), b=serieDia("B"); const q=Array.from(a,(v,j)=>v/b[j]);
+    lineChart($("cRat"),{x:[...Array(ND).keys()],series:[{name:"acoplado / B",y:q,color:colOn()}],ref:1,xticks:DTICKS,ylabel:"cociente",
+      xfmt:lblDia,marker:S.modo==="dia"?S.dia:null,onClick:j=>{S.modo="dia";S.dia=j;sync();render();}}); }
+  // celda
+  if(S.cell){ const [r,c]=S.cell, i=r*C+c;
+    const yd=run=>{const o=new Array(ND); for(let j=0;j<ND;j++) o[j]=D[S.v][run].dia[j*RC+i]; return o;};
+    const yh=run=>{const o=new Array(24); for(let h=0;h<24;h++) o[h]=D[S.v][run].diur[h*RC+i]; return o;};
+    const pos=`${LAT[i].toFixed(2)}°, ${LON[i].toFixed(2)}°`;
+    $("tCel").textContent=`Celda seleccionada por día — ${pos}`; $("tCelD").textContent=`Ciclo diurno de la celda — ${pos}`;
+    const ser=f=> unico()? [{name:e.nombre,y:f("B"),color:colB()}] : [{name:"Acoplado",y:f("on"),color:colOn()},{name:"Camino B",y:f("B"),color:colB()}];
+    lineChart($("cCel"),{x:[...Array(ND).keys()],series:ser(yd),xticks:DTICKS,ylabel:e.unidad,unit:e.unidad,xfmt:lblDia,ratioTip:!unico(),
+      marker:S.modo==="dia"?S.dia:null,onClick:j=>{S.modo="dia";S.dia=j;sync();render();}});
+    lineChart($("cCelD"),{x:[...Array(24).keys()],series:ser(yh),xticks:[0,3,6,9,12,15,18,21].map(v=>({v,label:v+"h"})),ylabel:e.unidad,unit:e.unidad,
+      xfmt:v=>`${v}:00–${v+1}:00 local`,ratioTip:!unico(),marker:S.modo==="hora"?S.hora:null});
+  } else { $("tCel").textContent="Celda seleccionada por día"; $("tCelD").textContent="Ciclo diurno de la celda";
+    $("cCel").innerHTML=$("cCelD").innerHTML='<div class="empty">Hacé clic en una celda del mapa.</div>'; }
+}
+function calcResumen(){
+  RES=META.vars.map(e=>{ const B=D[e.id].B, O=D[e.id].on; const mm=d=>{const o=new Float32Array(RC); for(let i=0;i<RC;i++){let s=0,n=0; for(let j=0;j<ND;j++){const v=d.dia[j*RC+i]; if(isFinite(v)){s+=v;n++;}} o[i]=n?s/n:NaN;} return o;};
+    const mB=mm(B), mO=mm(O); const sh=h=>h.reduce((a,v)=>a+v,0);
+    let vB, vO, un;
+    if(e.agg==="total"){ vB=sh(B.hor)/1e3; vO=sh(O.hor)/1e3; un="Gg en enero"; }
+    else if(e.diario){ vB=mean(B.hor); vO=mean(O.hor); un=e.unidad; }
+    else { vB=sh(B.hor)/NH; vO=sh(O.hor)/NH; un=e.unidad; }
+    return {e, vB, vO, un, rs: e.runs.length>1? pearson(mB,mO,MASK):NaN, rh: e.runs.length>1? pearson(O.hor,B.hor):NaN}; });
+}
+function vistaResumen(){
+  const G={emis:"Emisiones biogénicas",conc:"Concentraciones en superficie",col:"Columna",met:"Meteorología (igual en las dos)",sat:"TROPOMI y CHIMERE a la hora del paso (solo celdas y días con dato de TROPOMI)"};
+  let h=`<table><tr><th>Variable</th><th>Unidad</th><th>Acoplado</th><th>Camino B</th><th>Acoplado / B</th><th>r espacial</th><th>r temporal</th></tr>`; let g0="";
+  for(const r of RES){ if(r.e.grupo!==g0){ g0=r.e.grupo; h+=`<tr><th colspan=7 style="text-align:left;padding-top:10px">${G[g0]}</th></tr>`; }
+    const one=r.e.runs.length===1;
+    h+=`<tr class="clk${r.e.id===S.v?" sel":""}" data-v="${r.e.id}"><td>${r.e.nombre}</td><td>${r.un}</td><td>${one?"–":fmt(r.vO)}</td><td>${fmt(r.vB)}</td><td>${one||r.e.div?"–":(r.vO/r.vB).toFixed(3)}</td><td>${one?"–":r.rs.toFixed(3)}</td><td>${one?"–":r.rh.toFixed(3)}</td></tr>`; }
+  $("tRes").innerHTML=h+"</table>";
+  document.querySelectorAll("#tRes tr.clk").forEach(tr=>tr.onclick=()=>{S.v=tr.dataset.v; onVar(); scrollTo({top:0,behavior:"smooth"});});
+}
+function tituloMapa(){
+  const e=vInfo(), rn={on:"acoplado",B:"camino B",dif:"acoplado − camino B",rel:"diferencia relativa (acoplado − B) / B"}[runEf()];
+  let t=`${e.nombre} — ${unico()?"":(esSat()?"CHIMERE "+rn:rn)+", "}`;
+  if(S.modo==="dia") t+=`media del ${lblDia(S.dia)}`;
+  else if(S.modo==="hora") t+=`media de enero a las ${S.hora}:00–${S.hora+1}:00 hora local`;
+  else t+=`${$("sStat").selectedOptions[0].text} de ${esDiario()?"los días con dato de TROPOMI":"las medias diarias"}, enero 2024`;
+  if(esDiario()&&S.modo==="dia") t+=" (solo celdas con dato ese día)";
+  $("mapTitle").textContent=t;
+}
+
+/* ---------- controles ---------- */
+function sync(){
+  $("sVar").value=S.v;
+  document.querySelectorAll("#segRun button").forEach(b=>{ b.disabled=unico()&&b.dataset.v!=="B"; b.classList.toggle("on",b.dataset.v===runEf()); });
+  if(esDiario()&&S.modo==="hora") S.modo="mes";
+  document.querySelectorAll("#segModo button").forEach(b=>{ b.disabled=esDiario()&&b.dataset.v==="hora"; b.classList.toggle("on",b.dataset.v===S.modo); });
+  document.querySelectorAll("#segEsc button").forEach(b=>b.classList.toggle("on",b.dataset.v===escEf()));
+  $("gEsc").style.display=(diverg()||vInfo().q==="lin")?"none":"";
+  $("gDia").style.display=S.modo==="dia"?"":"none"; $("gHora").style.display=S.modo==="hora"?"":"none"; $("gStat").style.display=S.modo==="mes"?"":"none";
+  $("rDia").value=S.dia; $("lDia").textContent=lblDia(S.dia); $("rHora").value=S.hora; $("lHora").textContent=S.hora+":00"; $("sStat").value=S.stat;
+}
+let pend=false;
+function render(){ if(pend) return; pend=true;
+  requestAnimationFrame(()=>{ pend=false; S.map=calcMapa(); tituloMapa(); dibujarMapa(); vistaTiles(); vistaSeries(); }); }
+function onVar(){ sync(); render(); vistaResumen(); }
+function initUI(){
+  $("subt").innerHTML=`Dominio ARG30 (${C}×${R} celdas de 30 km, la grilla del WRF) · 1 al 31 de enero de 2024 (el 31/12/2023 fue spin-up y no se muestra) · <b>estadísticas y series: solo Argentina</b> (${NM} celdas; fuera, atenuado en el mapa) · hora local = UTC${OFF}`;
+  const G={emis:"Emisiones biogénicas",conc:"Concentraciones en superficie",col:"Columna",met:"Meteorología",sat:"TROPOMI (columna de HCHO a la hora del paso)"};
+  let o="", g0=""; for(const e of META.vars){ if(e.grupo!==g0){ if(g0) o+="</optgroup>"; g0=e.grupo; o+=`<optgroup label="${G[g0]}">`; } o+=`<option value="${e.id}">${e.nombre} [${e.unidad}]</option>`; }
+  $("sVar").innerHTML=o+"</optgroup>";
+  $("sVar").onchange=ev=>{S.v=ev.target.value; onVar();};
+  $("segRun").onclick=ev=>{const v=ev.target.dataset.v; if(v&&!ev.target.disabled){S.run=v;sync();render();}};
+  $("segModo").onclick=ev=>{const v=ev.target.dataset.v; if(v&&!ev.target.disabled){S.modo=v;sync();render();}};
+  $("segEsc").onclick=ev=>{const v=ev.target.dataset.v; if(v){S.esc=v;sync();render();}};
+  $("rDia").oninput=ev=>{S.dia=+ev.target.value;sync();render();};
+  $("rHora").oninput=ev=>{S.hora=+ev.target.value;sync();render();};
+  $("sStat").onchange=ev=>{S.stat=ev.target.value;render();};
+  let timer=null; $("bPlay").onclick=()=>{ if(timer){clearInterval(timer);timer=null;$("bPlay").textContent="▶";return;}
+    $("bPlay").textContent="❚❚"; timer=setInterval(()=>{S.dia=(S.dia+1)%ND;sync();S.map=calcMapa();tituloMapa();dibujarMapa();vistaTiles();},350); };
+  const cv=$("map");
+  cv.onmousemove=ev=>{ const p=cellAt(ev); if(!p){hideTip();return;} const [r,c]=p,i=r*C+c, u=vInfo().unidad;
+    const body = unico()? `${S.v==="S5P"?"TROPOMI: ":""}<b>${fmt(S.mB[i])}</b> ${u}`
+      : `<span class="sw" style="background:${colOn()}"></span>acoplado: <b>${fmt(S.mO[i])}</b> ${u}<br><span class="sw" style="background:${colB()}"></span>camino B: <b>${fmt(S.mB[i])}</b> ${u}<br>diferencia: <b>${fmt(S.mO[i]-S.mB[i])}</b> ${u} (${pct(100*(S.mO[i]-S.mB[i])/S.mB[i])})`;
+    showTip(`${body}<br><span style="color:var(--ink2)">${LAT[i].toFixed(2)}°, ${LON[i].toFixed(2)}°${MASK[i]?"":" · fuera de Argentina"}</span>`,ev.clientX,ev.clientY); };
+  cv.onmouseleave=hideTip;
+  cv.onclick=ev=>{ const p=cellAt(ev); if(p){S.cell=p; render();} };
+  $("bClear").onclick=()=>{S.cell=null;render();};
+  const csvMapa=()=>{ let t="fila,col,lat,lon,argentina,camino_B,acoplado,acoplado_menos_B\n";
+    for(let r=0;r<R;r++) for(let c=0;c<C;c++){const i=r*C+c; t+=`${r},${c},${LAT[i].toFixed(4)},${LON[i].toFixed(4)},${MASK[i]},${S.mB[i]},${S.mO[i]},${S.mO[i]-S.mB[i]}\n`;}
+    descargar(t,`CHIMERE_ARG30_ene2024_${S.v}_${S.modo}.csv`,`# CHIMERE ARG30, enero 2024 (resultados preliminares). ${$("mapTitle").textContent} [${vInfo().unidad}]\n`); };
+  $("bCsvMap").onclick=csvMapa; $("dlMapa").onclick=csvMapa;
+  $("dlHor").onclick=()=>{ const cols=[]; for(const e of META.vars) if(!e.diario) for(const r of e.runs) cols.push([e,r]);
+    let t="hora_utc,"+cols.map(([e,r])=>`${e.id}_${r}_${(e.agg==="total"?e.unidad_serie:e.unidad).replace(/[^\wµ%]+/g,"")}`).join(",")+"\n";
+    for(let k=0;k<NH;k++){ const d=new Date(Date.UTC(2024,0,1,k)); t+=d.toISOString().slice(0,13)+":00Z,"+cols.map(([e,r])=>D[e.id][r].hor[k]).join(",")+"\n"; }
+    descargar(t,"CHIMERE_ARG30_ene2024_series_Argentina.csv","# CHIMERE ARG30, enero 2024 (resultados preliminares). Media (o total horario, emisiones) de Argentina; intervalo [hora, hora+1) UTC. B = camino B, on = acoplado\n"); };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{buildRamp();render();});
+  let rt; addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(render,200);});
+  $("met").innerHTML=[
+    "Modelo: CHIMERE v2023r3, mecanismo MELCHIOR2, aerosoles en 10 secciones con AOS (esquema med), 20 niveles hasta 200 hPa, pasos de 20 min.",
+    "Dominio ARG30: la misma grilla del WRF (Lambert conforme, 30 km, 79 × 159 celdas). Meteorología: WRF 2024, leída offline.",
+    "Período: 31/12/2023 00 UTC a 1/2/2024 00 UTC (768 h); el 31/12 es spin-up y no se muestra. Condiciones de borde: climatología LMDz-INCA (gases y aerosoles) y GOCART (polvo).",
+    "Camino B (MEGAN offline): MEGAN v3.2 con el CT3 híbrido INBN2 corrido aparte, convertido a MELCHIOR2 y leído por CHIMERE como emisión de superficie horaria (iusebemis = 0).",
+    "Acoplado (MEGAN en línea): las mismas rutinas de MEGAN v3.2 (MEGCAN, MEGVEA, especiación) dentro de CHIMERE, con el mismo archivo estático de CT3, LAI, factores de emisión y LDF (iusebemis = 2).",
+    "En las dos corridas el NO de suelo es el BDSNP de MEGAN 3.2, leído offline. Sin emisiones antrópicas ni de incendios; sí polvo, sal marina, DMS y NOx de rayos.",
+    "Estadísticas y series: celdas cuyo centro cae dentro de Argentina continental (la misma máscara que el visor de MEGAN 2024). Hora local = UTC−3.",
+    "Columna de HCHO: integral vertical de los 20 niveles del modelo (hasta ~200 hPa), en 10¹⁵ molec cm⁻²; no aplica kernels de promediado satelitales.",
+    "TROPOMI: HCHO L2 OFFL (procesador 2.6.1, GES DISC), columna troposférica con qa_value > 0,5; 82 órbitas con paso sobre Argentina entre 16 y 19:30 UTC. Cada píxel se asigna a la celda ARG30 más cercana (centro a menos de 25 km) y se promedian por celda y día; los valores negativos individuales se conservan.",
+    "CHIMERE a la hora del paso: perfil de la celda en la hora UTC de cada píxel. Con kernel: N' = Σ A(p)·x, con el averaging kernel de columna de cada píxel interpolado en log p a los 20 niveles del modelo, hasta la tropopausa de TM5; por encima del techo del modelo (200 hPa) se completa con el perfil a priori de TM5. Sin kernel: la misma columna sin ponderar.",
+    "Para interpretar el sesgo: el modelo no tiene emisiones antrópicas ni de incendios, el factor de emisión de MEGAN es cero al norte de ~21°S y las condiciones de borde son climatológicas; TROPOMI HCHO subestima las columnas altas y sobreestima las bajas (Vigouroux et al., 2020).",
+  ].map(x=>`<li>${x}</li>`).join("");
+}
+function descargar(txt,nombre,cab){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([cab+txt],{type:"text/csv"})); a.download=nombre; a.click(); }
+
+(async()=>{
+  try{ await cargar(); }catch(err){ $("loading").textContent="Error al leer los datos: "+err+" (usá un navegador actualizado: Chrome, Firefox o Edge)"; throw err; }
+  buildRamp(); initUI(); calcResumen(); sync(); render(); vistaResumen(); $("loading").remove();
+})();
+</script>
+</body>
+</html>
