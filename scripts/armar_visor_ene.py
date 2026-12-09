@@ -85,7 +85,15 @@ if len(sys.argv) > 5:                      # comparación con TROPOMI (s5p_hcho_
 else:
     NORB = None
 
-META = dict(R=159, C=79, ND=31, NH=744, OFF=-3, anio=2024, vars=meta_vars, lineas=MK['lineas'], region='Argentina')
+PERFIL = len(sys.argv) > 6                 # perfil vertical medio de HCHO (extraer_perfil_medio.py)
+if PERFIL:
+    PF = np.load(sys.argv[6])
+    for r in ('B', 'on'):                  # uint16: ppb*2000 (resolución 0,0005 ppb, máx 32 ppb); hPa*50
+        v = PF['hcho_ppb_' + r]; assert v.max() < 32
+        blobs['prof_' + r] = b64gz(np.round(v * 2000).astype(np.uint16))
+    blobs['prof_p'] = b64gz(np.round(PF['pres_hPa'] * 50).astype(np.uint16))
+
+META = dict(perfil=PERFIL, NZ=20, R=159, C=79, ND=31, NH=744, OFF=-3, anio=2024, vars=meta_vars, lineas=MK['lineas'], region='Argentina')
 datos = '\n'.join('<script type="application/octet-stream" id="b_%s">%s</script>' % (k, v) for k, v in blobs.items())
 import os
 T = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plantilla_ene.html'), encoding='utf-8').read()

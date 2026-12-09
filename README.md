@@ -20,6 +20,7 @@ Incluye la comparación de la columna troposférica de HCHO con **Sentinel-5P TR
 - Vistas: mes, día y hora.
 - Dispersión por celda, series de Argentina, ciclo diurno y tabla resumen.
 - TROPOMI frente a CHIMERE, muestreado a la hora de paso de cada píxel, con y sin kernel; sesgo y correlación espacial.
+- Al pasar el cursor sobre un mapa: el píxel de TROPOMI con su valor, las columnas del modelo y el perfil vertical de HCHO de CHIMERE en esa celda.
 
 ## Cómo se arma (`scripts/`)
 
@@ -27,6 +28,7 @@ Incluye la comparación de la columna troposférica de HCHO con **Sentinel-5P TR
 |---|---|
 | `extraer_ene.py` | Lee las salidas de CHIMERE de las dos corridas y genera medias diarias, ciclo diurno y series horarias por variable (`visor_ene_datos.npz`). |
 | `extraer_perfiles_hcho.py` | Extrae los perfiles de HCHO, en columnas parciales por capa, y la presión del modelo entre 15 y 20 UTC. |
+| `extraer_perfil_medio.py` | Perfil vertical medio de HCHO (ppb) y presión de cada celda, en enero a 16–19 UTC, para mostrarlo al pasar el cursor. |
 | `s5p_hcho_vs_chimere.py` | Procesa cada órbita de TROPOMI HCHO L2 descargada de GES DISC. Usa los píxeles con qa_value > 0,5 y los asigna a la celda ARG30 más cercana. Toma el perfil del modelo a la hora UTC del píxel y le aplica el averaging kernel, interpolado en log p, hasta la tropopausa de TM5; por encima de 200 hPa completa con el a priori de TM5. Promedia por celda y día. |
 | `armar_visor_ene.py` + `plantilla_ene.html` | Arman el HTML autocontenido. Los datos van cuantizados en uint16, comprimidos con gzip y embebidos en base64. |
 | `mask_contorno_ARG30.json` | Máscara y contorno de Argentina en la grilla ARG30. |
@@ -35,7 +37,7 @@ Incluye la comparación de la columna troposférica de HCHO con **Sentinel-5P TR
 El estilo se toma del visor de [MEGAN 2024](https://github.com/anibianco/MEGAN) (`megan_visor_v4.py`):
 
 ```
-python scripts/armar_visor_ene.py visor_ene_datos.npz scripts/mask_contorno_ARG30.json megan_visor_v4.py index.html s5p_ene2024.npz
+python scripts/armar_visor_ene.py visor_ene_datos.npz scripts/mask_contorno_ARG30.json megan_visor_v4.py index.html s5p_ene2024.npz perfil_medio_hcho_ene.npz
 ```
 
 ## Limitaciones para interpretar la comparación con TROPOMI
