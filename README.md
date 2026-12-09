@@ -9,7 +9,7 @@ Incluye la comparación de la columna troposférica de HCHO con **Sentinel-5P TR
 
 **Abrir el visor:** https://anibianco.github.io/CHIMERE-ARG30/
 
-> Resultados preliminares de una tesis doctoral en curso. Las corridas no tienen emisiones antrópicas ni de incendios: O₃, NO₂ y PM2,5 no son comparables con observaciones. La comparación con TROPOMI puede estar marcada como **PRELIMINAR** mientras se procesan las órbitas de enero.
+> Resultados preliminares de una tesis doctoral en curso. Las corridas no tienen emisiones antrópicas ni de incendios: O₃, NO₂ y PM2,5 no son comparables con observaciones. La comparación con TROPOMI usa las 83 órbitas de enero 2024.
 
 ## Contenido del visor
 

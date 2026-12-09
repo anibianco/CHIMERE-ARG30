@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CHIMERE ARG30 · enero 2024 · MEGAN 3.2 acoplado frente a offline</title>
+<title>CHIMERE ARG30 · enero 2024 · HCHO frente a TROPOMI y MEGAN 3.2 acoplado frente a offline</title>
 <style>
 /*__CSS__*/
 .seg button:disabled{color:var(--ink3);cursor:not-allowed}
@@ -16,10 +16,10 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--shade)} tr.sel td{backgr
 <body>
 <div id="loading">Descomprimiendo datos…</div>
 <header>
-  <h1>CHIMERE ARG30 · enero 2024 — MEGAN 3.2 acoplado frente a MEGAN 3.2 offline</h1>
+  <h1>CHIMERE ARG30 · enero 2024 — HCHO frente a Sentinel-5P TROPOMI · MEGAN 3.2 acoplado frente a offline</h1>
   <div class="sub" id="subt"></div>
   <div class="estado">Validación del acople en línea de MEGAN 3.2 en CHIMERE (fase 4) y primera comparación de la columna de HCHO con TROPOMI. Resultados preliminares de una tesis doctoral en curso.</div>
-  <div class="aviso">Las corridas todavía no tienen emisiones antrópicas: O₃, NO₂ y PM2,5 no son comparables con observaciones. Lo que se evalúa es la diferencia entre las dos formas de calcular las emisiones biogénicas.</div>
+  <div class="aviso">Las corridas todavía no tienen emisiones antrópicas: O₃, NO₂ y PM2,5 no son comparables con observaciones. La columna de HCHO se compara con TROPOMI, pero hay que leer esa comparación con esta limitación: donde pesan las fuentes antrópicas y los incendios, el modelo debería quedar por debajo.</div>
 </header>
 
 <div class="bar">
@@ -40,6 +40,18 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--shade)} tr.sel td{backgr
 </div>
 
 <main>
+  <div class="card" id="cmpCard" style="display:none">
+    <h2>Columna troposférica de HCHO: CHIMERE frente a Sentinel-5P TROPOMI, enero 2024</h2>
+    <p class="note" id="cmpNote">Media de los días con dato de TROPOMI (qa_value &gt; 0,5) en cada celda; CHIMERE muestreado en las mismas celdas, días y horas de paso, con el averaging kernel de cada píxel aplicado. Escala común en los dos primeros mapas.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px">
+      <span class="note" style="margin:0">Corrida de CHIMERE:</span>
+      <div class="seg" id="segCmp"><button data-v="on" class="on">Acoplado</button><button data-v="B">Camino B</button></div>
+      <span class="note" style="margin:0">Columna del modelo:</span>
+      <div class="seg" id="segCmpK"><button data-v="HCHOk" class="on">Con kernel</button><button data-v="HCHOr">Sin kernel</button></div>
+    </div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap" id="cmpMaps"></div>
+    <div class="tablewrap" id="cmpTab" style="margin-top:12px"></div>
+  </div>
   <div class="card">
     <h2 id="mapTitle">Mapa</h2>
     <p class="note" id="mapNote">Pasá el mouse para ver los valores de las dos corridas; hacé clic en una celda para ver sus series.</p>
@@ -441,9 +453,54 @@ function sync(){
   $("rDia").value=S.dia; $("lDia").textContent=lblDia(S.dia); $("rHora").value=S.hora; $("lHora").textContent=S.hora+":00"; $("sStat").value=S.stat;
 }
 let pend=false;
+/* ---------- panel de comparación con TROPOMI ---------- */
+const CMP={run:"on",k:"HCHOk"};
+function mediaMes(id,run){ const d=D[id][run].dia, o=new Float32Array(RC);
+  for(let i=0;i<RC;i++){ let s=0,n=0; for(let j=0;j<ND;j++){const v=d[j*RC+i]; if(isFinite(v)){s+=v;n++;}} o[i]=n?s/n:NaN; } return o; }
+function mapaChico(m,rg,RP,lab,unit,divL){
+  const s=Math.max(2,Math.min(4,Math.floor((innerWidth-140)/3/C))), w=C*s, h=R*s;
+  const box=document.createElement("div"); box.style.flex="0 0 auto"; box.innerHTML=`<div style="font-size:13px;font-weight:600;margin-bottom:4px">${lab}</div>`;
+  const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.style.display="block"; box.appendChild(cv);
+  const ctx=cv.getContext("2d"), im=ctx.createImageData(C,R), nan=hex2rgb(css("--nan")), SURF=hex2rgb(css("--surface"));
+  for(let r=0;r<R;r++) for(let c=0;c<C;c++){ const v=m[r*C+c], p=((R-1-r)*C+c)*4; let col;
+    if(!isFinite(v)) col=nan; else { const t=Math.max(0,Math.min(1,(v-rg[0])/(rg[1]-rg[0]))); col=RP[Math.round(t*255)]; }
+    if(!MASK[r*C+c]) col=col.map((x,k)=>Math.round(x*0.35+SURF[k]*0.65));
+    im.data[p]=col[0];im.data[p+1]=col[1];im.data[p+2]=col[2];im.data[p+3]=255; }
+  const off=document.createElement("canvas"); off.width=C; off.height=R; off.getContext("2d").putImageData(im,0,0);
+  ctx.imageSmoothingEnabled=false; ctx.drawImage(off,0,0,w,h);
+  ctx.strokeStyle=dark()?"rgba(240,239,236,.7)":"rgba(30,30,28,.75)"; ctx.lineWidth=0.7;
+  for(const L of META.lineas){ ctx.beginPath(); for(let i=0;i<L.length;i+=2){const x=L[i]*s,y=(R-L[i+1])*s; i?ctx.lineTo(x,y):ctx.moveTo(x,y);} ctx.stroke(); }
+  const cb=document.createElement("canvas"), dpr=devicePixelRatio||1; cb.width=w*dpr; cb.height=40*dpr; cb.style.width=w+"px"; cb.style.height="40px"; cb.style.display="block";
+  const g=cb.getContext("2d"); g.scale(dpr,dpr); for(let x=0;x<w;x++){const c=RP[Math.round(x/(w-1)*255)]; g.fillStyle=`rgb(${c})`; g.fillRect(x,0,1,10);}
+  g.fillStyle=css("--ink2"); g.font="11px system-ui"; g.textAlign="left"; g.fillText(fmt(rg[0]),0,23); g.textAlign="right"; g.fillText(fmt(rg[1]),w,23);
+  if(divL){g.textAlign="center"; g.fillText("0",w/2,23);} g.textAlign="left"; g.fillText(unit+(divL?" · "+divL:""),0,37); box.appendChild(cb);
+  cv.onmousemove=ev=>{ const b=cv.getBoundingClientRect(), c=Math.floor((ev.clientX-b.left)/b.width*C), r=R-1-Math.floor((ev.clientY-b.top)/b.height*R);
+    if(r<0||r>=R||c<0||c>=C){hideTip();return;} const i=r*C+c; showTip(`${LAT[i].toFixed(2)}°, ${LON[i].toFixed(2)}°<br><b>${fmt(m[i])}</b> ${unit}`,ev.clientX,ev.clientY); };
+  cv.onmouseleave=hideTip; return box; }
+function vistaCmp(){
+  if(!D.S5P) return; $("cmpCard").style.display="";
+  const T=mediaMes("S5P","B"), X=mediaMes(CMP.k,CMP.run), Bm=new Float32Array(RC); for(let i=0;i<RC;i++) Bm[i]=X[i]-T[i];
+  const a=[]; for(let i=0;i<RC;i++) if(MASK[i]){ if(isFinite(T[i])) a.push(T[i]); if(isFinite(X[i])) a.push(X[i]); } a.sort((x,y)=>x-y);
+  const rg=[0,quantile(a,.99)], bb=[]; for(let i=0;i<RC;i++) if(MASK[i]&&isFinite(Bm[i])) bb.push(Math.abs(Bm[i])); bb.sort((x,y)=>x-y); const v=quantile(bb,.98);
+  const u="10¹⁵ molec cm⁻²", rn=CMP.run==="on"?"acoplado":"camino B", kl=CMP.k==="HCHOk"?"con kernel":"sin kernel";
+  const W=$("cmpMaps"); W.innerHTML="";
+  W.appendChild(mapaChico(T,rg,RAMP,"TROPOMI",u)); W.appendChild(mapaChico(X,rg,RAMP,`CHIMERE ${rn}, ${kl}`,u));
+  W.appendChild(mapaChico(Bm,[-v,v],RDIV,"Sesgo: CHIMERE − TROPOMI",u,"azul: modelo menor"));
+  const REG=[["Argentina",-90,0],["Norte (al norte de 30°S)",-30,0],["Centro (30–40°S)",-40,-30],["Sur (al sur de 40°S)",-90,-40]];
+  let h=`<table><tr><th>Región</th><th>Celdas</th><th>TROPOMI</th><th>CHIMERE acoplado</th><th>CHIMERE B</th><th>Sesgo acoplado</th><th>Sesgo B</th><th>r espacial acoplado</th><th>r espacial B</th><th>RMSE acoplado</th></tr>`;
+  const XO=mediaMes(CMP.k,"on"), XB=mediaMes(CMP.k,"B");
+  for(const [nm,lo,hi] of REG){ const mk=new Uint8Array(RC); let n=0,sT=0,sO=0,sB=0,e2=0;
+    for(let i=0;i<RC;i++) if(MASK[i]&&LAT[i]>=lo&&LAT[i]<hi&&isFinite(T[i])&&isFinite(XO[i])&&isFinite(XB[i])){mk[i]=1;n++;sT+=T[i];sO+=XO[i];sB+=XB[i];e2+=(XO[i]-T[i])**2;}
+    const mT=sT/n, mO=sO/n, mB=sB/n;
+    h+=`<tr><td>${nm}</td><td>${n}</td><td>${fmt(mT)}</td><td>${fmt(mO)}</td><td>${fmt(mB)}</td><td>${pct(100*(mO-mT)/mT)}</td><td>${pct(100*(mB-mT)/mT)}</td><td>${pearson(XO,T,mk).toFixed(2)}</td><td>${pearson(XB,T,mk).toFixed(2)}</td><td>${fmt(Math.sqrt(e2/n))}</td></tr>`; }
+  $("cmpTab").innerHTML=h+`</table><p class="note">Medias de enero en ${u}, CHIMERE ${kl}. Sesgo relativo = (CHIMERE − TROPOMI) / TROPOMI. Para el detalle por día o por celda, elegí las variables del grupo TROPOMI en el selector de abajo.</p>`;
+}
 function render(){ if(pend) return; pend=true;
   requestAnimationFrame(()=>{ pend=false; S.map=calcMapa(); tituloMapa(); dibujarMapa(); vistaTiles(); vistaSeries(); }); }
 function onVar(){ sync(); render(); vistaResumen(); }
+function initCmp(){
+  const seg=(id,key)=>$(id).onclick=ev=>{const v=ev.target.dataset.v; if(!v) return; CMP[key]=v; $(id).querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===v)); vistaCmp();};
+  seg("segCmp","run"); seg("segCmpK","k"); vistaCmp(); }
 function initUI(){
   $("subt").innerHTML=`Dominio ARG30 (${C}×${R} celdas de 30 km, la grilla del WRF) · 1 al 31 de enero de 2024 (el 31/12/2023 fue spin-up y no se muestra) · <b>estadísticas y series: solo Argentina</b> (${NM} celdas; fuera, atenuado en el mapa) · hora local = UTC${OFF}`;
   const G={emis:"Emisiones biogénicas",conc:"Concentraciones en superficie",col:"Columna",met:"Meteorología",sat:"TROPOMI (columna de HCHO a la hora del paso)"};
@@ -474,8 +531,8 @@ function initUI(){
     let t="hora_utc,"+cols.map(([e,r])=>`${e.id}_${r}_${(e.agg==="total"?e.unidad_serie:e.unidad).replace(/[^\wµ%]+/g,"")}`).join(",")+"\n";
     for(let k=0;k<NH;k++){ const d=new Date(Date.UTC(2024,0,1,k)); t+=d.toISOString().slice(0,13)+":00Z,"+cols.map(([e,r])=>D[e.id][r].hor[k]).join(",")+"\n"; }
     descargar(t,"CHIMERE_ARG30_ene2024_series_Argentina.csv","# CHIMERE ARG30, enero 2024 (resultados preliminares). Media (o total horario, emisiones) de Argentina; intervalo [hora, hora+1) UTC. B = camino B, on = acoplado\n"); };
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{buildRamp();render();});
-  let rt; addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(render,200);});
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{buildRamp();render();vistaCmp();});
+  let rt; addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(()=>{render();vistaCmp();},200);});
   $("met").innerHTML=[
     "Modelo: CHIMERE v2023r3, mecanismo MELCHIOR2, aerosoles en 10 secciones con AOS (esquema med), 20 niveles hasta 200 hPa, pasos de 20 min.",
     "Dominio ARG30: la misma grilla del WRF (Lambert conforme, 30 km, 79 × 159 celdas). Meteorología: WRF 2024, leída offline.",
@@ -494,7 +551,8 @@ function descargar(txt,nombre,cab){ const a=document.createElement("a"); a.href=
 
 (async()=>{
   try{ await cargar(); }catch(err){ $("loading").textContent="Error al leer los datos: "+err+" (usá un navegador actualizado: Chrome, Firefox o Edge)"; throw err; }
-  buildRamp(); initUI(); calcResumen(); sync(); render(); vistaResumen(); $("loading").remove();
+  if(META.vars.some(e=>e.id==="HCHOk")) S.v="HCHOk";
+  buildRamp(); initUI(); calcResumen(); sync(); render(); vistaResumen(); initCmp(); $("loading").remove();
 })();
 </script>
 </body>
