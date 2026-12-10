@@ -9,6 +9,10 @@ Incluye la comparación de la columna troposférica de HCHO con **Sentinel-5P TR
 
 **Abrir el visor:** https://anibianco.github.io/CHIMERE-ARG30/
 
+Modelos y datos: [CHIMERE](https://www.lmd.polytechnique.fr/chimere/) · [MEGAN](https://bai.ess.uci.edu/megan) ([código de MEGAN 3.21 en Zenodo](https://doi.org/10.5281/zenodo.10526206)) · [WRF](https://www.mmm.ucar.edu/models/wrf) · [Sentinel-5P TROPOMI](https://www.tropomi.eu/) · [visor MEGAN 2024](https://anibianco.github.io/MEGAN/).
+
+El logo de CHIMERE que muestra el visor es el del sitio oficial del modelo (© Institut Pierre-Simon Laplace, École Polytechnique, CNRS). Este visor no es un producto oficial de CHIMERE.
+
 > Resultados preliminares de una tesis doctoral en curso. Las corridas no tienen emisiones antrópicas ni de incendios: O₃, NO₂ y PM2,5 no son comparables con observaciones. La comparación con TROPOMI usa 83 órbitas en enero, 77 en febrero y 83 en marzo.
 
 ## Contenido del visor
