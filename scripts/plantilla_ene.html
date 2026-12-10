@@ -161,7 +161,8 @@ async function cargar(){
   }
   const q=async(id,f)=>Float32Array.from(await blob(id,Uint16Array),v=>v/f);
   for(const m of META.cmp||[]){ const o={}; for(const k of ["sat","kB","kon","rB","ron","n"]) o[k]=await blob(`cmp_${m.ym}_${k}`,Float32Array);
-    if(m.perfil) o.prof={B:await q(`prof_${m.ym}_B`,2000), on:await q(`prof_${m.ym}_on`,2000), p:await q(`prof_${m.ym}_p`,50)};
+    if(m.perfil){ o.prof={B:await q(`prof_${m.ym}_B`,2000), on:await q(`prof_${m.ym}_on`,2000), p:await q(`prof_${m.ym}_p`,50)};
+      if(m.alt) o.prof.z=await q(`prof_${m.ym}_z`,2000); }
     CM[m.ym]=o; }
 }
 const CM={};
@@ -463,7 +464,7 @@ function sync(){
 }
 let pend=false;
 /* ---------- panel de comparación con TROPOMI ---------- */
-const CMP={run:"on",k:"HCHOk",mes:null};
+const CMP={run:"on",k:"HCHOk",mes:null,eje:"z"};
 function mediaMes(id,run){ const d=D[id][run].dia, o=new Float32Array(RC);
   for(let i=0;i<RC;i++){ let s=0,n=0; for(let j=0;j<ND;j++){const v=d[j*RC+i]; if(isFinite(v)){s+=v;n++;}} o[i]=n?s/n:NaN; } return o; }
 function mapaChico(m,rg,RP,lab,unit,divL){
@@ -511,22 +512,32 @@ function cursorCmp(){
   perfilSVG(i); }
 function perfilSVG(i){
   const cont=$("cmpProf"); cont.innerHTML=""; const PROF=CM[CMP.mes]&&CM[CMP.mes].prof; if(!PROF) return;
-  const NZ=META.NZ, P=[],O=[],Bv=[]; for(let z=0;z<NZ;z++){ const k=z*RC+i; P.push(PROF.p[k]); O.push(PROF.on[k]); Bv.push(PROF.B[k]); }
+  const alt=CMP.eje==="z"&&!!PROF.z;
+  const sw=document.createElement("div"); sw.style.cssText="display:flex;gap:6px;align-items:center;margin:6px 0 2px";
+  sw.innerHTML=`<span class="note" style="margin:0">Eje vertical:</span><div class="seg"><button data-v="z" class="${alt?"on":""}" ${PROF.z?"":"disabled"}>Altura</button><button data-v="p" class="${alt?"":"on"}">Presión</button></div>`;
+  sw.onclick=ev=>{const v=ev.target.dataset.v; if(v&&!ev.target.disabled&&v!==CMP.eje){CMP.eje=v; perfilSVG(i);}}; cont.appendChild(sw);
+  const NZ=META.NZ, Y=[],O=[],Bv=[]; for(let z=0;z<NZ;z++){ const k=z*RC+i; Y.push(alt?PROF.z[k]:PROF.p[k]); O.push(PROF.on[k]); Bv.push(PROF.B[k]); }
   const W=280,H=300,m={l:44,r:10,t:10,b:36}, svg=el("svg",{width:W,height:H,viewBox:`0 0 ${W} ${H}`},cont);
-  const xmax=Math.max(...O,...Bv)*1.08||1, pmax=Math.max(1000,Math.ceil(P[0]/50)*50), pmin=200;
-  const sx=v=>m.l+v/xmax*(W-m.l-m.r), sy=p=>m.t+(p-pmin)/(pmax-pmin)*(H-m.t-m.b);
+  const xmax=Math.max(...O,...Bv)*1.08||1;
+  let ylo,yhi,ticks,sy;
+  if(alt){ ylo=0; yhi=Math.ceil(Math.max(...Y)+0.5); ticks=[]; for(let t=0;t<=yhi;t+=2) ticks.push(t);
+    sy=v=>m.t+(1-(v-ylo)/(yhi-ylo))*(H-m.t-m.b); }
+  else { ylo=200; yhi=Math.max(1000,Math.ceil(PROF.p[i]/50)*50); ticks=[300,400,500,600,700,800,900,1000].filter(p=>p<=yhi);
+    sy=p=>m.t+(p-ylo)/(yhi-ylo)*(H-m.t-m.b); }
+  const sx=v=>m.l+v/xmax*(W-m.l-m.r);
   const ink=css("--ink2"), grid=css("--grid")||"#ddd";
-  for(const p of [300,400,500,600,700,800,900,1000]) if(p<=pmax){ el("line",{x1:m.l,x2:W-m.r,y1:sy(p),y2:sy(p),stroke:grid,"stroke-width":1},svg);
-    const t=el("text",{x:m.l-5,y:sy(p)+4,"text-anchor":"end","font-size":10,fill:ink},svg); t.textContent=p; }
+  for(const v of ticks){ el("line",{x1:m.l,x2:W-m.r,y1:sy(v),y2:sy(v),stroke:grid,"stroke-width":1},svg);
+    const t=el("text",{x:m.l-5,y:sy(v)+4,"text-anchor":"end","font-size":10,fill:ink},svg); t.textContent=v; }
   for(const v of niceTicks(0,xmax,4)) if(v<=xmax){ const t=el("text",{x:sx(v),y:H-m.b+14,"text-anchor":"middle","font-size":10,fill:ink},svg); t.textContent=fmt(v);
     el("line",{x1:sx(v),x2:sx(v),y1:m.t,y2:H-m.b,stroke:grid,"stroke-width":1},svg); }
-  el("line",{x1:m.l,x2:W-m.r,y1:sy(P[0]),y2:sy(P[0]),stroke:ink,"stroke-dasharray":"2 3"},svg);
+  const ys=alt?sy(0):sy(PROF.p[i]); el("line",{x1:m.l,x2:W-m.r,y1:ys,y2:ys,stroke:ink,"stroke-dasharray":"2 3"},svg);
   let t=el("text",{x:(W+m.l)/2,y:H-4,"text-anchor":"middle","font-size":11,fill:ink},svg); t.textContent="HCHO [ppb]";
-  t=el("text",{x:11,y:(H-m.b)/2,transform:`rotate(-90 11 ${(H-m.b)/2})`,"text-anchor":"middle","font-size":11,fill:ink},svg); t.textContent="presión [hPa]";
-  for(const [v,c,d] of [[Bv,colB(),"4 3"],[O,colOn(),""]]){ el("polyline",{points:v.map((x,z)=>`${sx(x)},${sy(P[z])}`).join(" "),fill:"none",stroke:c,"stroke-width":2,"stroke-dasharray":d},svg);
-    for(let z=0;z<NZ;z++) el("circle",{cx:sx(v[z]),cy:sy(P[z]),r:2.2,fill:c},svg); }
+  t=el("text",{x:11,y:(H-m.b)/2,transform:`rotate(-90 11 ${(H-m.b)/2})`,"text-anchor":"middle","font-size":11,fill:ink},svg); t.textContent=alt?"altura sobre el suelo [km]":"presión [hPa]";
+  for(const [v,c,d] of [[Bv,colB(),"4 3"],[O,colOn(),""]]){ el("polyline",{points:v.map((x,z)=>`${sx(x)},${sy(Y[z])}`).join(" "),fill:"none",stroke:c,"stroke-width":2,"stroke-dasharray":d},svg);
+    for(let z=0;z<NZ;z++){ const cc=el("circle",{cx:sx(v[z]),cy:sy(Y[z]),r:2.2,fill:c},svg);
+      const tt=document.createElementNS(NS,"title"); tt.textContent=`capa ${z+1}: ${fmt(v[z])} ppb · ${alt?fmt(PROF.z[z*RC+i])+" km":fmt(PROF.p[z*RC+i])+" hPa"}`; cc.appendChild(tt); } }
   const lg=document.createElement("div"); lg.className="note"; lg.style.margin="2px 0 0";
-  lg.innerHTML=`<span class="sw2" style="background:${colOn()}"></span>acoplado <span class="sw2" style="background:${colB()}"></span>camino B · superficie ${fmt(O[0])} / ${fmt(Bv[0])} ppb<br>Perfil de CHIMERE: media del mes a las 16–19 UTC (hora del paso), 20 niveles hasta ~200 hPa; la línea punteada es la presión de superficie.`;
+  lg.innerHTML=`<span class="sw2" style="background:${colOn()}"></span>acoplado <span class="sw2" style="background:${colB()}"></span>camino B · superficie ${fmt(O[0])} / ${fmt(Bv[0])} ppb<br>Perfil de CHIMERE: media del mes a las 16–19 UTC (hora del paso), 20 niveles hasta ~200 hPa (≈11 km); cada punto es el centro de una capa. ${alt?"La altura es sobre el suelo de la celda.":"La línea punteada es la presión de superficie."}`;
   cont.appendChild(lg); }
 const mesInfo=ym=>(META.cmp||[]).find(m=>m.ym===ym);
 function statsReg(T,XO,XB,lo,hi){ const mk=new Uint8Array(RC); let n=0,sT=0,sO=0,sB=0,e2=0;

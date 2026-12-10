@@ -20,14 +20,15 @@ Incluye la comparación de la columna troposférica de HCHO con **Sentinel-5P TR
 - Vistas: mes, día y hora.
 - Dispersión por celda, series de Argentina, ciclo diurno y tabla resumen.
 - TROPOMI frente a CHIMERE por mes, muestreado en el instante del modelo más cercano al paso de cada píxel, con y sin kernel; sesgo, correlación espacial, tabla por región y resumen mensual.
-- Al pasar el cursor sobre un mapa: el píxel de TROPOMI con su valor, las columnas del modelo y el perfil vertical de HCHO de CHIMERE en esa celda.
+- Al pasar el cursor sobre un mapa: el píxel de TROPOMI con su valor, las columnas del modelo y el perfil vertical de HCHO de CHIMERE en esa celda, en altura sobre el suelo o en presión.
 
 ## Cómo se arma (`scripts/`)
 
 | Script | Qué hace |
 |---|---|
 | `extraer_ene.py` | Lee las salidas de CHIMERE de las dos corridas y genera medias diarias, ciclo diurno y series horarias por variable (`visor_ene_datos.npz`). |
-| `extraer_hcho_mes.py` | Para un mes: perfiles de HCHO de las dos corridas en columnas parciales por capa y la presión, en los instantes de 15 a 20 UTC (para los kernels), y el perfil medio en ppb a 16–19 UTC (para el cursor). El espesor de capa se deriva de `hlay`. |
+| `extraer_hcho_mes.py` | Para un mes: perfiles de HCHO de las dos corridas en columnas parciales por capa y la presión, en los instantes de 15 a 20 UTC (para los kernels), y el perfil medio en ppb a 16–19 UTC, con presión y altura del centro de capa sobre el suelo (para el cursor). El espesor de capa se deriva de `hlay`. |
+| `agregar_altura_perfil.py` | Agrega la altura de las capas a un perfil medio ya extraído (usado para enero a marzo). |
 | `s5p_hcho_vs_chimere.py` | Procesa cada órbita de TROPOMI HCHO L2 descargada de GES DISC. Usa los píxeles con qa_value > 0,5 y los asigna a la celda ARG30 más cercana. Toma el perfil del modelo en el instante horario más cercano al píxel y le aplica el averaging kernel, interpolado en log p, hasta la tropopausa de TM5; por encima de 200 hPa completa con el a priori de TM5. Promedia por celda y día. Lee URLs o recortes ya descargados. |
 | `s5p_bajar_recortes.py` | Descarga las órbitas y guarda solo los píxeles útiles del dominio con todo lo necesario para aplicar los kernels después (se puede reanudar). |
 | `correr_mes_s5p.sh` | Corre `extraer_hcho_mes.py` y `s5p_hcho_vs_chimere.py` para un mes. |

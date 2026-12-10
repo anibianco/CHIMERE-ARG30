@@ -78,7 +78,10 @@ for spec in CMPS:
             v = PF['hcho_ppb_' + r]; assert v.max() < 32
             blobs['prof_%s_%s' % (ym, r)] = b64gz(np.round(v * 2000).astype(np.uint16))
         blobs['prof_%s_p' % ym] = b64gz(np.round(PF['pres_hPa'] * 50).astype(np.uint16))
-    meta_cmp.append(dict(ym=ym, nombre=MESES[ym[4:]], norb=int(T5['orbitas']), ndias=int((n.sum((1, 2)) > 0).sum()), perfil=bool(fpf)))
+        if 'alt_km' in PF.files:              # km*2000 (resolución 0,5 m)
+            blobs['prof_%s_z' % ym] = b64gz(np.round(PF['alt_km'] * 2000).astype(np.uint16))
+    meta_cmp.append(dict(ym=ym, nombre=MESES[ym[4:]], norb=int(T5['orbitas']), ndias=int((n.sum((1, 2)) > 0).sum()), perfil=bool(fpf),
+                         alt=bool(fpf) and 'alt_km' in np.load(fpf).files))
     print('TROPOMI %s: %d órbitas, %d días' % (ym, meta_cmp[-1]['norb'], meta_cmp[-1]['ndias']))
     if ym != '202401':
         continue

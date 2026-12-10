@@ -11,7 +11,7 @@ Salida 1 (perfiles, para aplicar kernels), instantes 15..20 UTC:
   pmid_<run> (ND, 6, 20, 159, 79) presión de la capa [Pa]
   El espesor se deriva de hlay (altura del tope de capa), que está en accurmet=medium (thlay no).
 Salida 2 (perfil medio, para el visor): media del mes en los instantes 16..19 UTC
-  hcho_ppb_<run> (20, 159, 79), pres_hPa (20, 159, 79)
+  hcho_ppb_<run> (20, 159, 79), pres_hPa (20, 159, 79), alt_km (20, 159, 79) altura del centro de capa sobre el suelo
 
 Uso: python extraer_hcho_mes.py YYYYMM perfiles.npz perfil_medio.npz
 """
@@ -36,7 +36,7 @@ HMED = (16, 17, 18, 19)
 t0 = time.time()
 res = {'horas_utc': np.array(HORAS), 'ND': np.array(ND)}
 med = {'horas_utc': np.array(HMED)}
-pres_med = []
+pres_med = []; alt_med = []
 for run, f in RUN.items():
     d = nc.Dataset(f)
     # control: el instante del primer registro usado debe ser el día 1, 15 UTC
@@ -45,7 +45,7 @@ for run, f in RUN.items():
     assert tk == int('%04d%02d01%02d0000' % (Y, M, HORAS[0])), (run, tk)
     pc = np.zeros((ND, len(HORAS), 20, 159, 79), np.float32)
     pm = np.zeros_like(pc)
-    sh = np.zeros((20, 159, 79)); sp = np.zeros_like(sh); nm = 0
+    sh = np.zeros((20, 159, 79)); sp = np.zeros_like(sh); sz = np.zeros_like(sh); nm = 0
     for dd in range(ND):
         a = OFF + 24 * dd + HORAS[0] - 1; b = a + len(HORAS)
         h = np.asarray(d['HCHO'][a:b], 'f8'); am = np.asarray(d['airm'][a:b], 'f8')
@@ -56,13 +56,14 @@ for run, f in RUN.items():
         pm[dd] = p
         for j, H_ in enumerate(HORAS):
             if H_ in HMED:
-                sh += h[j]; sp += p[j]; nm += 1
+                sh += h[j]; sp += p[j]; sz += hl[j] - 0.5 * th[j]; nm += 1
     d.close()
     res['pc_' + run] = pc; res['pmid_' + run] = pm
-    med['hcho_ppb_' + run] = (sh / nm).astype('f4'); pres_med.append(sp / nm)
+    med['hcho_ppb_' + run] = (sh / nm).astype('f4'); pres_med.append(sp / nm); alt_med.append(sz / nm)
     print(ym, run, 'columna media %.3g molec/cm2' % pc.sum(2).mean(), 'HCHO sup %.2f ppb' % med['hcho_ppb_' + run][0].mean(),
           '%.0f s' % (time.time() - t0), flush=True)
 med['pres_hPa'] = (np.mean(pres_med, 0) / 100).astype('f4')
+med['alt_km'] = (np.mean(alt_med, 0) / 1000).astype('f4')
 np.savez(fperf, **res)
 np.savez_compressed(fmed, **med)
 print('listo', fperf, fmed, '%.0f s' % (time.time() - t0))
