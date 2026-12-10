@@ -3,7 +3,8 @@
 Arma el visor HTML autocontenido de CHIMERE ARG30, enero 2024: acoplado (MEGAN 3.2 en línea)
 frente a camino B (MEGAN 3.2 offline por EMIS). Mismo estilo que el visor MEGAN 2024.
 
-Uso: python armar_visor_ene.py visor_ene_datos.npz mask_contorno_ARG30.json megan_visor_v4.py salida.html
+Uso: python armar_visor_ene.py visor_ene_datos.npz mask_contorno_ARG30.json megan_visor_v4.py salida.html \
+       [YYYYMM:s5p_YYYYMM.npz:perfil_medio_hcho_YYYYMM.npz ...]   (comparación con TROPOMI, un argumento por mes)
 """
 import base64, gzip, json, re, sys
 import numpy as np
@@ -55,8 +56,34 @@ for v in VARS:
     meta_vars.append(dict(v, q='lin' if lin else 'log', lmin=l0, lmax=l1, runs=runs))
     print('%-8s %-4s %s  %.4g – %.4g' % (vid, 'lin' if lin else 'log', runs, (l0 if lin else 10 ** l0), (l1 if lin else 10 ** l1)))
 
-if len(sys.argv) > 5:                      # comparación con TROPOMI (s5p_hcho_vs_chimere.py)
-    T5 = np.load(sys.argv[5]); M = Z['mask'].astype(bool)
+# comparación con TROPOMI: argumentos YYYYMM:s5p_YYYYMM.npz:perfil_medio_hcho_YYYYMM.npz (uno por mes)
+MESES = {'01': 'enero', '02': 'febrero', '03': 'marzo', '04': 'abril', '05': 'mayo', '06': 'junio', '07': 'julio',
+         '08': 'agosto', '09': 'septiembre', '10': 'octubre', '11': 'noviembre', '12': 'diciembre'}
+CMPS = [a.split(':') for a in sys.argv[5:]]
+meta_cmp = []
+NORB = None
+for spec in CMPS:
+    ym, fs5p = spec[0], spec[1]; fpf = spec[2] if len(spec) > 2 else None
+    T5 = np.load(fs5p); n = T5['n'].astype('f8'); norb = int(T5['norb']) if 'norb' in T5.files else 83
+    if int(T5['orbitas']) < norb:
+        NORB = (ym, int(T5['orbitas']), norb)
+    with np.errstate(invalid='ignore', divide='ignore'):
+        for k in ('sat', 'kB', 'kon', 'rB', 'ron'):     # media mensual ponderada por píxel
+            mm = np.nansum(np.nan_to_num(T5[k].astype('f8')) * n, 0) / n.sum(0)
+            blobs['cmp_%s_%s' % (ym, k)] = b64gz(np.where(n.sum(0) > 0, mm, np.nan).astype(np.float32))
+    blobs['cmp_%s_n' % ym] = b64gz(n.sum(0).astype(np.float32))
+    if fpf:
+        PF = np.load(fpf)
+        for r in ('B', 'on'):                  # uint16: ppb*2000 (resolución 0,0005 ppb, máx 32 ppb); hPa*50
+            v = PF['hcho_ppb_' + r]; assert v.max() < 32
+            blobs['prof_%s_%s' % (ym, r)] = b64gz(np.round(v * 2000).astype(np.uint16))
+        blobs['prof_%s_p' % ym] = b64gz(np.round(PF['pres_hPa'] * 50).astype(np.uint16))
+    meta_cmp.append(dict(ym=ym, nombre=MESES[ym[4:]], norb=int(T5['orbitas']), ndias=int((n.sum((1, 2)) > 0).sum()), perfil=bool(fpf)))
+    print('TROPOMI %s: %d órbitas, %d días' % (ym, meta_cmp[-1]['norb'], meta_cmp[-1]['ndias']))
+    if ym != '202401':
+        continue
+    # enero: además, variables diarias para el visor principal
+    M = Z['mask'].astype(bool)
     def diaria(a):                         # media diaria de Argentina sobre las celdas con dato
         with np.errstate(invalid='ignore'):
             return np.array([np.nanmean(np.where(M, a[j], np.nan)) for j in range(31)], 'f4')
@@ -79,36 +106,21 @@ if len(sys.argv) > 5:                      # comparación con TROPOMI (s5p_hcho_
         meta_vars.append(dict(id=vid, nombre=nom, unidad='10¹⁵ molec cm⁻²', grupo='sat', agg='media', diario=True,
                               div=div, q='lin' if lin else 'log', lmin=l0, lmax=l1, runs=runs))
         print('%-8s %-4s %s  %.4g – %.4g' % (vid, 'lin' if lin else 'log', runs, (l0 if lin else 10 ** l0), (l1 if lin else 10 ** l1)))
-    blobs['S5P_n'] = b64gz(T5['n'].astype(np.uint16))
-    NORB = int(T5['orbitas']) if 'orbitas' in T5.files else 83
-    dias = int((T5['n'].sum((1, 2)) > 0).sum())
-else:
-    NORB = None
+    dias = meta_cmp[-1]['ndias']; NORB_ENE = meta_cmp[-1]['norb']
 
-PERFIL = len(sys.argv) > 6                 # perfil vertical medio de HCHO (extraer_perfil_medio.py)
-if PERFIL:
-    PF = np.load(sys.argv[6])
-    for r in ('B', 'on'):                  # uint16: ppb*2000 (resolución 0,0005 ppb, máx 32 ppb); hPa*50
-        v = PF['hcho_ppb_' + r]; assert v.max() < 32
-        blobs['prof_' + r] = b64gz(np.round(v * 2000).astype(np.uint16))
-    blobs['prof_p'] = b64gz(np.round(PF['pres_hPa'] * 50).astype(np.uint16))
-
-META = dict(perfil=PERFIL, NZ=20, R=159, C=79, ND=31, NH=744, OFF=-3, anio=2024, vars=meta_vars, lineas=MK['lineas'], region='Argentina')
+META = dict(cmp=meta_cmp, NZ=20, R=159, C=79, ND=31, NH=744, OFF=-3, anio=2024, vars=meta_vars, lineas=MK['lineas'], region='Argentina')
 datos = '\n'.join('<script type="application/octet-stream" id="b_%s">%s</script>' % (k, v) for k, v in blobs.items())
 import os
 T = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plantilla_ene.html'), encoding='utf-8').read()
 html = (T.replace('/*__CSS__*/', CSS)
          .replace('/*__META__*/null', json.dumps(META, ensure_ascii=False))
          .replace('<!--__DATOS__-->', datos))
-if NORB is not None:
-    txt = ('%d de 83 órbitas procesadas (%d días con dato): DATOS PRELIMINARES, el procesamiento sigue en curso' % (NORB, dias)
-           if NORB < 83 else '83 órbitas')
+if meta_cmp:
     assert '82 órbitas' in html
-    html = html.replace('82 órbitas', txt)
-    if NORB < 83:
-        for g in ('sat:"TROPOMI (columna de HCHO a la hora del paso)"',
-                  'sat:"TROPOMI y CHIMERE a la hora del paso (solo celdas y días con dato de TROPOMI)"'):
-            assert g in html
-            html = html.replace(g, g[:-1] + ' — PRELIMINAR: %d/83 órbitas"' % NORB)
+    html = html.replace('82 órbitas', 'órbitas (%s)' % ', '.join('%d en %s' % (m['norb'], m['nombre']) for m in meta_cmp))
+if NORB:
+    for g in ('sat:"TROPOMI (columna de HCHO a la hora del paso)"',
+              'sat:"TROPOMI y CHIMERE a la hora del paso (solo celdas y días con dato de TROPOMI)"'):
+        html = html.replace(g, g[:-1] + ' — PRELIMINAR: %s %d/%d órbitas"' % NORB)
 open(out, 'w', encoding='utf-8').write(html)
 print('listo %s (%.1f MB)' % (out, os.path.getsize(out) / 1e6))

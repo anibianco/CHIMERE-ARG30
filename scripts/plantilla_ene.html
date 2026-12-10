@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CHIMERE ARG30 · enero 2024 · HCHO frente a TROPOMI y MEGAN 3.2 acoplado frente a offline</title>
+<title>CHIMERE ARG30 · 2024 · HCHO frente a TROPOMI y MEGAN 3.2 acoplado frente a offline</title>
 <style>
 /*__CSS__*/
 .seg button:disabled{color:var(--ink3);cursor:not-allowed}
@@ -16,7 +16,7 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--shade)} tr.sel td{backgr
 <body>
 <div id="loading">Descomprimiendo datos…</div>
 <header>
-  <h1>CHIMERE ARG30 · enero 2024 — HCHO frente a Sentinel-5P TROPOMI · MEGAN 3.2 acoplado frente a offline</h1>
+  <h1>CHIMERE ARG30 · 2024 — HCHO frente a Sentinel-5P TROPOMI (enero a marzo) · MEGAN 3.2 acoplado frente a offline (enero)</h1>
   <div class="sub" id="subt"></div>
   <div class="estado">Validación del acople en línea de MEGAN 3.2 en CHIMERE (fase 4) y primera comparación de la columna de HCHO con TROPOMI. Resultados preliminares de una tesis doctoral en curso.</div>
   <div class="aviso">Las corridas todavía no tienen emisiones antrópicas: O₃, NO₂ y PM2,5 no son comparables con observaciones. La columna de HCHO se compara con TROPOMI, pero hay que leer esa comparación con esta limitación: donde pesan las fuentes antrópicas y los incendios, el modelo debería quedar por debajo.</div>
@@ -41,9 +41,11 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--shade)} tr.sel td{backgr
 
 <main>
   <div class="card" id="cmpCard" style="display:none">
-    <h2>Columna troposférica de HCHO: CHIMERE frente a Sentinel-5P TROPOMI, enero 2024</h2>
-    <p class="note" id="cmpNote">Media de los días con dato de TROPOMI (qa_value &gt; 0,5) en cada celda; CHIMERE muestreado en las mismas celdas, días y horas de paso, con el averaging kernel de cada píxel aplicado. Escala común en los dos primeros mapas.</p>
+    <h2 id="cmpH">Columna troposférica de HCHO: CHIMERE frente a Sentinel-5P TROPOMI</h2>
+    <p class="note" id="cmpNote">Media de todos los píxeles de TROPOMI (qa_value &gt; 0,5) del mes en cada celda; CHIMERE muestreado en las mismas celdas, días y horas de paso (instante horario más cercano), con el averaging kernel de cada píxel aplicado. Escala común en los dos primeros mapas.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px">
+      <span class="note" style="margin:0">Mes:</span>
+      <div class="seg" id="segMes"></div>
       <span class="note" style="margin:0">Corrida de CHIMERE:</span>
       <div class="seg" id="segCmp"><button data-v="on" class="on">Acoplado</button><button data-v="B">Camino B</button></div>
       <span class="note" style="margin:0">Columna del modelo:</span>
@@ -51,6 +53,8 @@ tr.clk{cursor:pointer} tr.clk:hover td{background:var(--shade)} tr.sel td{backgr
     </div>
     <div style="display:flex;gap:14px;flex-wrap:wrap" id="cmpMaps"></div>
     <div class="tablewrap" id="cmpTab" style="margin-top:12px"></div>
+    <h2 style="font-size:13px;margin-top:14px">Resumen por mes — Argentina</h2>
+    <div class="tablewrap" id="cmpMeses"></div>
   </div>
   <div class="card">
     <h2 id="mapTitle">Mapa</h2>
@@ -155,10 +159,12 @@ async function cargar(){
     }
     if(e.runs.length===1) D[e.id].on=D[e.id].B;
   }
-  if(META.perfil){ const q=async(id,f)=>Float32Array.from(await blob(id,Uint16Array),v=>v/f);
-    PROF={B:await q("prof_B",2000), on:await q("prof_on",2000), p:await q("prof_p",50)}; }
+  const q=async(id,f)=>Float32Array.from(await blob(id,Uint16Array),v=>v/f);
+  for(const m of META.cmp||[]){ const o={}; for(const k of ["sat","kB","kon","rB","ron","n"]) o[k]=await blob(`cmp_${m.ym}_${k}`,Float32Array);
+    if(m.perfil) o.prof={B:await q(`prof_${m.ym}_B`,2000), on:await q(`prof_${m.ym}_on`,2000), p:await q(`prof_${m.ym}_p`,50)};
+    CM[m.ym]=o; }
 }
-let PROF=null;
+const CM={};
 
 /* ---------- mapas ---------- */
 function mapaRun(id,run){
@@ -457,11 +463,11 @@ function sync(){
 }
 let pend=false;
 /* ---------- panel de comparación con TROPOMI ---------- */
-const CMP={run:"on",k:"HCHOk"};
+const CMP={run:"on",k:"HCHOk",mes:null};
 function mediaMes(id,run){ const d=D[id][run].dia, o=new Float32Array(RC);
   for(let i=0;i<RC;i++){ let s=0,n=0; for(let j=0;j<ND;j++){const v=d[j*RC+i]; if(isFinite(v)){s+=v;n++;}} o[i]=n?s/n:NaN; } return o; }
 function mapaChico(m,rg,RP,lab,unit,divL){
-  const s=Math.max(2,Math.min(4,Math.floor((innerWidth-140-(PROF?300:0))/3/C))), w=C*s, h=R*s;
+  const s=Math.max(2,Math.min(4,Math.floor((innerWidth-140-300)/3/C))), w=C*s, h=R*s;
   const box=document.createElement("div"); box.style.flex="0 0 auto"; box.innerHTML=`<div style="font-size:13px;font-weight:600;margin-bottom:4px">${lab}</div>`;
   const cv=document.createElement("canvas"); cv.width=w; cv.height=h; cv.style.display="block"; box.appendChild(cv);
   const ctx=cv.getContext("2d"), im=ctx.createImageData(C,R), nan=hex2rgb(css("--nan")), SURF=hex2rgb(css("--surface"));
@@ -501,10 +507,10 @@ function cursorCmp(){
   $("cmpInfo").innerHTML=`<div style="font-size:13px;font-weight:600">${LAT[i].toFixed(2)}°, ${LON[i].toFixed(2)}°${MASK[i]?"":" (fuera de Argentina)"}</div>
     <table style="font-size:12px;margin:4px 0">${fila("TROPOMI",fmt(X.T[i]),colS())}${fila("CHIMERE acoplado, con kernel",fmt(X.kO[i]),colOn())}${fila("CHIMERE B, con kernel",fmt(X.kB[i]),colB())}
     ${fila("CHIMERE acoplado, sin kernel",fmt(X.rO[i]))}${fila(`Sesgo (${rn}, ${CMP.k==="HCHOk"?"con":"sin"} kernel)`,isFinite(sg)?`${fmt(sg)} · ${pct(100*sg/X.T[i])}`:"–")}</table>
-    <div class="note" style="margin:0">Columnas en ${u}: media de los días con dato de TROPOMI en la celda.</div>`;
+    <div class="note" style="margin:0">Columnas en ${u}: media de los píxeles de TROPOMI del mes en la celda (${X.n[i]|0} píxeles).</div>`;
   perfilSVG(i); }
 function perfilSVG(i){
-  const cont=$("cmpProf"); cont.innerHTML=""; if(!PROF) return;
+  const cont=$("cmpProf"); cont.innerHTML=""; const PROF=CM[CMP.mes]&&CM[CMP.mes].prof; if(!PROF) return;
   const NZ=META.NZ, P=[],O=[],Bv=[]; for(let z=0;z<NZ;z++){ const k=z*RC+i; P.push(PROF.p[k]); O.push(PROF.on[k]); Bv.push(PROF.B[k]); }
   const W=280,H=300,m={l:44,r:10,t:10,b:36}, svg=el("svg",{width:W,height:H,viewBox:`0 0 ${W} ${H}`},cont);
   const xmax=Math.max(...O,...Bv)*1.08||1, pmax=Math.max(1000,Math.ceil(P[0]/50)*50), pmin=200;
@@ -520,16 +526,22 @@ function perfilSVG(i){
   for(const [v,c,d] of [[Bv,colB(),"4 3"],[O,colOn(),""]]){ el("polyline",{points:v.map((x,z)=>`${sx(x)},${sy(P[z])}`).join(" "),fill:"none",stroke:c,"stroke-width":2,"stroke-dasharray":d},svg);
     for(let z=0;z<NZ;z++) el("circle",{cx:sx(v[z]),cy:sy(P[z]),r:2.2,fill:c},svg); }
   const lg=document.createElement("div"); lg.className="note"; lg.style.margin="2px 0 0";
-  lg.innerHTML=`<span class="sw2" style="background:${colOn()}"></span>acoplado <span class="sw2" style="background:${colB()}"></span>camino B · superficie ${fmt(O[0])} / ${fmt(Bv[0])} ppb<br>Perfil de CHIMERE: media de enero a 16–19 UTC (hora del paso), 20 niveles hasta ~200 hPa; la línea punteada es la presión de superficie.`;
+  lg.innerHTML=`<span class="sw2" style="background:${colOn()}"></span>acoplado <span class="sw2" style="background:${colB()}"></span>camino B · superficie ${fmt(O[0])} / ${fmt(Bv[0])} ppb<br>Perfil de CHIMERE: media del mes a las 16–19 UTC (hora del paso), 20 niveles hasta ~200 hPa; la línea punteada es la presión de superficie.`;
   cont.appendChild(lg); }
+const mesInfo=ym=>(META.cmp||[]).find(m=>m.ym===ym);
+function statsReg(T,XO,XB,lo,hi){ const mk=new Uint8Array(RC); let n=0,sT=0,sO=0,sB=0,e2=0;
+  for(let i=0;i<RC;i++) if(MASK[i]&&LAT[i]>=lo&&LAT[i]<hi&&isFinite(T[i])&&isFinite(XO[i])&&isFinite(XB[i])){mk[i]=1;n++;sT+=T[i];sO+=XO[i];sB+=XB[i];e2+=(XO[i]-T[i])**2;}
+  return {n, mT:sT/n, mO:sO/n, mB:sB/n, rO:pearson(XO,T,mk), rB:pearson(XB,T,mk), rmse:Math.sqrt(e2/n)}; }
 function vistaCmp(){
-  if(!D.S5P) return; $("cmpCard").style.display="";
-  const T=mediaMes("S5P","B"), X=mediaMes(CMP.k,CMP.run), Bm=new Float32Array(RC); for(let i=0;i<RC;i++) Bm[i]=X[i]-T[i];
+  const M=CM[CMP.mes]; if(!M) return; $("cmpCard").style.display="";
+  const mi=mesInfo(CMP.mes), kk=CMP.k==="HCHOk"?"k":"r";
+  const T=M.sat, X=M[kk+CMP.run], XO=M[kk+"on"], XB=M[kk+"B"], Bm=new Float32Array(RC); for(let i=0;i<RC;i++) Bm[i]=X[i]-T[i];
+  $("cmpH").textContent=`Columna troposférica de HCHO: CHIMERE frente a Sentinel-5P TROPOMI, ${mi.nombre} 2024`;
   const a=[]; for(let i=0;i<RC;i++) if(MASK[i]){ if(isFinite(T[i])) a.push(T[i]); if(isFinite(X[i])) a.push(X[i]); } a.sort((x,y)=>x-y);
   const rg=[0,quantile(a,.99)], bb=[]; for(let i=0;i<RC;i++) if(MASK[i]&&isFinite(Bm[i])) bb.push(Math.abs(Bm[i])); bb.sort((x,y)=>x-y); const v=quantile(bb,.98);
   const u="10¹⁵ molec cm⁻²", rn=CMP.run==="on"?"acoplado":"camino B", kl=CMP.k==="HCHOk"?"con kernel":"sin kernel";
   const W=$("cmpMaps"); W.innerHTML=""; CMPM=[];
-  CMPX={T, Xsel:X, kO:mediaMes("HCHOk","on"), kB:mediaMes("HCHOk","B"), rO:mediaMes("HCHOr","on")};
+  CMPX={T, Xsel:X, kO:M.kon, kB:M.kB, rO:M.ron, n:M.n};
   W.appendChild(mapaChico(T,rg,RAMP,"TROPOMI",u)); W.appendChild(mapaChico(X,rg,RAMP,`CHIMERE ${rn}, ${kl}`,u));
   W.appendChild(mapaChico(Bm,[-v,v],RDIV,"Sesgo: CHIMERE − TROPOMI",u,"azul: modelo menor"));
   const pb=document.createElement("div"); pb.style.cssText="flex:0 0 290px;min-width:280px";
@@ -537,19 +549,24 @@ function vistaCmp(){
   W.appendChild(pb); if(CMP.cell!=null) cursorCmp();
   const REG=[["Argentina",-90,0],["Norte (al norte de 30°S)",-30,0],["Centro (30–40°S)",-40,-30],["Sur (al sur de 40°S)",-90,-40]];
   let h=`<table><tr><th>Región</th><th>Celdas</th><th>TROPOMI</th><th>CHIMERE acoplado</th><th>CHIMERE B</th><th>Sesgo acoplado</th><th>Sesgo B</th><th>r espacial acoplado</th><th>r espacial B</th><th>RMSE acoplado</th></tr>`;
-  const XO=mediaMes(CMP.k,"on"), XB=mediaMes(CMP.k,"B");
-  for(const [nm,lo,hi] of REG){ const mk=new Uint8Array(RC); let n=0,sT=0,sO=0,sB=0,e2=0;
-    for(let i=0;i<RC;i++) if(MASK[i]&&LAT[i]>=lo&&LAT[i]<hi&&isFinite(T[i])&&isFinite(XO[i])&&isFinite(XB[i])){mk[i]=1;n++;sT+=T[i];sO+=XO[i];sB+=XB[i];e2+=(XO[i]-T[i])**2;}
-    const mT=sT/n, mO=sO/n, mB=sB/n;
-    h+=`<tr><td>${nm}</td><td>${n}</td><td>${fmt(mT)}</td><td>${fmt(mO)}</td><td>${fmt(mB)}</td><td>${pct(100*(mO-mT)/mT)}</td><td>${pct(100*(mB-mT)/mT)}</td><td>${pearson(XO,T,mk).toFixed(2)}</td><td>${pearson(XB,T,mk).toFixed(2)}</td><td>${fmt(Math.sqrt(e2/n))}</td></tr>`; }
-  $("cmpTab").innerHTML=h+`</table><p class="note">Medias de enero en ${u}, CHIMERE ${kl}. Sesgo relativo = (CHIMERE − TROPOMI) / TROPOMI. Para el detalle por día o por celda, elegí las variables del grupo TROPOMI en el selector de abajo.</p>`;
+  for(const [nm,lo,hi] of REG){ const t=statsReg(T,XO,XB,lo,hi);
+    h+=`<tr><td>${nm}</td><td>${t.n}</td><td>${fmt(t.mT)}</td><td>${fmt(t.mO)}</td><td>${fmt(t.mB)}</td><td>${pct(100*(t.mO-t.mT)/t.mT)}</td><td>${pct(100*(t.mB-t.mT)/t.mT)}</td><td>${t.rO.toFixed(2)}</td><td>${t.rB.toFixed(2)}</td><td>${fmt(t.rmse)}</td></tr>`; }
+  $("cmpTab").innerHTML=h+`</table><p class="note">Medias de ${mi.nombre} en ${u}, CHIMERE ${kl}; ${mi.norb} órbitas de TROPOMI, ${mi.ndias} días con dato. Sesgo relativo = (CHIMERE − TROPOMI) / TROPOMI.${CMP.mes==="202401"?" Para el detalle por día o por celda de enero, elegí las variables del grupo TROPOMI en el selector de abajo.":""}</p>`;
+  let g=`<table><tr><th>Mes</th><th>Órbitas</th><th>Días</th><th>TROPOMI</th><th>CHIMERE acoplado</th><th>CHIMERE B</th><th>Sesgo acoplado</th><th>Sesgo B</th><th>r espacial acoplado</th><th>r espacial B</th></tr>`;
+  for(const m of META.cmp){ const Q=CM[m.ym], t=statsReg(Q.sat,Q[kk+"on"],Q[kk+"B"],-90,0);
+    g+=`<tr class="clk" data-m="${m.ym}" style="cursor:pointer${m.ym===CMP.mes?";font-weight:600":""}"><td>${m.nombre}</td><td>${m.norb}</td><td>${m.ndias}</td><td>${fmt(t.mT)}</td><td>${fmt(t.mO)}</td><td>${fmt(t.mB)}</td><td>${pct(100*(t.mO-t.mT)/t.mT)}</td><td>${pct(100*(t.mB-t.mT)/t.mT)}</td><td>${t.rO.toFixed(2)}</td><td>${t.rB.toFixed(2)}</td></tr>`; }
+  $("cmpMeses").innerHTML=g+`</table><p class="note">CHIMERE ${kl}, en ${u}. Clic en un mes para verlo arriba.</p>`;
+  $("cmpMeses").querySelectorAll("tr.clk").forEach(tr=>tr.onclick=()=>{CMP.mes=tr.dataset.m; marcarMes(); vistaCmp();});
 }
+function marcarMes(){ $("segMes").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===CMP.mes)); }
 function render(){ if(pend) return; pend=true;
   requestAnimationFrame(()=>{ pend=false; S.map=calcMapa(); tituloMapa(); dibujarMapa(); vistaTiles(); vistaSeries(); }); }
 function onVar(){ sync(); render(); vistaResumen(); }
 function initCmp(){
   const seg=(id,key)=>$(id).onclick=ev=>{const v=ev.target.dataset.v; if(!v) return; CMP[key]=v; $(id).querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===v)); vistaCmp();};
-  seg("segCmp","run"); seg("segCmpK","k"); vistaCmp(); }
+  if(!(META.cmp||[]).length) return; CMP.mes=META.cmp[0].ym;
+  $("segMes").innerHTML=META.cmp.map(m=>`<button data-v="${m.ym}">${m.nombre[0].toUpperCase()+m.nombre.slice(1)}</button>`).join(""); marcarMes();
+  seg("segCmp","run"); seg("segCmpK","k"); seg("segMes","mes"); vistaCmp(); }
 function initUI(){
   $("subt").innerHTML=`Dominio ARG30 (${C}×${R} celdas de 30 km, la grilla del WRF) · 1 al 31 de enero de 2024 (el 31/12/2023 fue spin-up y no se muestra) · <b>estadísticas y series: solo Argentina</b> (${NM} celdas; fuera, atenuado en el mapa) · hora local = UTC${OFF}`;
   const G={emis:"Emisiones biogénicas",conc:"Concentraciones en superficie",col:"Columna",met:"Meteorología",sat:"TROPOMI (columna de HCHO a la hora del paso)"};
@@ -593,7 +610,7 @@ function initUI(){
     "Estadísticas y series: celdas cuyo centro cae dentro de Argentina continental (la misma máscara que el visor de MEGAN 2024). Hora local = UTC−3.",
     "Columna de HCHO: integral vertical de los 20 niveles del modelo (hasta ~200 hPa), en 10¹⁵ molec cm⁻²; no aplica kernels de promediado satelitales.",
     "TROPOMI: HCHO L2 OFFL (procesador 2.6.1, GES DISC), columna troposférica con qa_value > 0,5; 82 órbitas con paso sobre Argentina entre 16 y 19:30 UTC. Cada píxel se asigna a la celda ARG30 más cercana (centro a menos de 25 km) y se promedian por celda y día; los valores negativos individuales se conservan.",
-    "CHIMERE a la hora del paso: perfil de la celda en la hora UTC de cada píxel. Con kernel: N' = Σ A(p)·x, con el averaging kernel de columna de cada píxel interpolado en log p a los 20 niveles del modelo, hasta la tropopausa de TM5; por encima del techo del modelo (200 hPa) se completa con el perfil a priori de TM5. Sin kernel: la misma columna sin ponderar.",
+    "CHIMERE a la hora del paso: perfil de la celda en el instante horario del modelo más cercano a cada píxel (las salidas son instantáneas a hora entera). Con kernel: N' = Σ A(p)·x, con el averaging kernel de columna de cada píxel interpolado en log p a los 20 niveles del modelo, hasta la tropopausa de TM5; por encima del techo del modelo (200 hPa) se completa con el perfil a priori de TM5. Sin kernel: la misma columna sin ponderar.",
     "Para interpretar el sesgo: el modelo no tiene emisiones antrópicas ni de incendios, el factor de emisión de MEGAN es cero al norte de ~21°S y las condiciones de borde son climatológicas; TROPOMI HCHO subestima las columnas altas y sobreestima las bajas (Vigouroux et al., 2020).",
   ].map(x=>`<li>${x}</li>`).join("");
 }
